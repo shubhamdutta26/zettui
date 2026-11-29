@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased — Graphical Writing Analytics
+## Unreleased — Graphical Writing Analytics and Editor Refinements
 
 - Replace terminal-only analytics with a standalone, theme-aware GTK/WebKit dashboard.
 - Preserve all dashboard commands, keyboard navigation, statistics, goals and transfer formats.
 - Reuse the knowledge graph runtime; no new Rust dependencies.
+- Move the editor cursor with a left mouse click while preserving Normal and Insert modes.
+- Complete matching brackets and quotes in Insert mode, including empty-pair deletion and wiki-link compatibility.
+- Preview immediate directory contents using the browser’s visibility and sorting rules.
+- Optional heading and explicit block-ID wiki links, same-note anchors, anchor completion, and cursor-aware return navigation; plain note links remain unchanged.
 
 ## 0.8.3 — Interactive Knowledge Graph
 

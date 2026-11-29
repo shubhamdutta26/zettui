@@ -2,6 +2,10 @@
 
 A local-first, Vim-style terminal notes manager written in Rust. Browse and edit Markdown and other UTF-8 text files, connect notes with wiki links, insert Zotero citations, use reusable snippets, and search across your notes. Your files stay on disk.
 
+Wiki links support plain notes (`[[Note]]`), headings (`[[Note#Heading]]`) and
+explicit block IDs (`[[Note#^block-id]]`). Press `#` or `Tab` in the note picker
+to select an anchor, or Enter to link the entire note.
+
 ## Interactive knowledge graph (v0.8.3)
 
 Open `:graph` (or **Knowledge graph** in F8) for an interactive, theme-aware

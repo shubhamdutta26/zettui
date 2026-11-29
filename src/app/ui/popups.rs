@@ -570,22 +570,42 @@ impl App {
             return;
         };
         let theme = self.theme;
-        let Some(inner) = popup_inner(frame, theme, "Link a note — [[", 100, 20) else {
+        let title = match &dialog.anchor_note {
+            Some(note) if note.is_empty() => "Link a heading/block in this note".to_owned(),
+            Some(note) => format!("Link a heading/block — {note}#"),
+            None => "Link a note — [[".to_owned(),
+        };
+        let Some(inner) = popup_inner(frame, theme, &title, 100, 20) else {
             return;
         };
         let area = picker_body(
             frame,
             theme,
             inner,
-            "Search notes",
+            if dialog.anchor_note.is_some() {
+                "Search headings / ^blocks"
+            } else {
+                "Search notes"
+            },
             &dialog.query,
             &format!("{} matches · max 200", dialog.matches.len()),
-            &[
-                ("Esc", "Cancel (keeps [[)"),
-                ("↑↓", "Select"),
-                ("Enter", "Insert"),
-                ("Ctrl+U", "Clear"),
-            ],
+            if dialog.anchor_note.is_some() {
+                &[
+                    ("Esc", "Cancel"),
+                    ("↑↓", "Select"),
+                    ("Enter", "Insert"),
+                    ("Backspace", "Back (empty search)"),
+                    ("Ctrl+U", "Clear"),
+                ]
+            } else {
+                &[
+                    ("Esc", "Cancel"),
+                    ("↑↓", "Select"),
+                    ("Enter", "Link note"),
+                    ("#/Tab", "Headings/blocks"),
+                    ("Ctrl+U", "Clear"),
+                ]
+            },
         );
         let items = dialog
             .matches
@@ -604,7 +624,11 @@ impl App {
             area,
             items,
             dialog.selected,
-            "No matching notes.",
+            if dialog.anchor_note.is_some() {
+                "No unique matching anchors."
+            } else {
+                "No matching notes. Type # for this note."
+            },
         );
     }
 

@@ -1,10 +1,84 @@
 //! Directory navigation and file previews.
 
-use super::{App, Entry};
+use super::{App, Entry, display_component};
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+
+/// Use exactly the same visibility and ordering rules in both panes.
+fn directory_entries(directory: &Path, show_hidden_folders: bool) -> io::Result<Vec<Entry>> {
+    let mut entries: Vec<Entry> = fs::read_dir(directory)?
+        .filter_map(|item| {
+            let item = item.ok()?;
+            let kind = item.file_type().ok()?;
+            if kind.is_symlink() || item.file_name() == ".git" {
+                return None;
+            }
+            let name = item.file_name().to_string_lossy().into_owned();
+            if kind.is_dir() && !show_hidden_folders && name.starts_with('.') {
+                return None;
+            }
+            Some(Entry {
+                name,
+                path: item.path(),
+                is_dir: kind.is_dir(),
+            })
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(entries)
+}
+
+fn directory_preview(entry: &Entry, show_hidden_folders: bool) -> String {
+    use std::fmt::Write as _;
+
+    let mut preview = format!("Directory: {}\n", display_component(&entry.name));
+    // A folder may have been replaced since the browser was last refreshed.
+    // Do not follow a replacement symlink out of the workspace.
+    let children = fs::symlink_metadata(&entry.path).and_then(|info| {
+        if !info.file_type().is_dir() {
+            return Err(io::Error::other("Selected directory no longer exists"));
+        }
+        directory_entries(&entry.path, show_hidden_folders)
+    });
+    match children {
+        Ok(children) => {
+            let folders = children.iter().filter(|child| child.is_dir).count();
+            let _ = writeln!(
+                preview,
+                "{} folder(s) · {} file(s)\n",
+                folders,
+                children.len() - folders
+            );
+            if children.is_empty() {
+                preview.push_str("No visible entries.");
+            } else {
+                // Limit the preview string; entering the folder still lists all items.
+                for child in children.iter().take(500) {
+                    let name = display_component(&child.name);
+                    if child.is_dir {
+                        let _ = writeln!(preview, "▸ {name}/");
+                    } else {
+                        let _ = writeln!(preview, "  {name}");
+                    }
+                }
+                if children.len() > 500 {
+                    let _ = writeln!(preview, "… {} more entries", children.len() - 500);
+                }
+            }
+        }
+        Err(error) => {
+            let _ = write!(preview, "\nCannot read directory: {error}");
+        }
+    }
+    preview
+}
 
 impl App {
     /// Keep the browser outside hidden subtrees when their visibility is disabled.
@@ -53,31 +127,9 @@ impl App {
         let previous_index = self.selected;
         let directory = self.visible_browser_directory();
         let changed_directory = directory != self.current_dir;
-        let entries: Vec<Entry> = fs::read_dir(&directory)?
-            .filter_map(|item| {
-                let item = item.ok()?;
-                let kind = item.file_type().ok()?;
-                if kind.is_symlink() || item.file_name() == ".git" {
-                    return None;
-                }
-                let name = item.file_name().to_string_lossy().into_owned();
-                if kind.is_dir() && !self.show_hidden_folders && name.starts_with('.') {
-                    return None;
-                }
-                Some(Entry {
-                    name,
-                    path: item.path(),
-                    is_dir: kind.is_dir(),
-                })
-            })
-            .collect();
+        let entries = directory_entries(&directory, self.show_hidden_folders)?;
         self.current_dir = directory;
         self.entries = entries;
-        self.entries.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
         self.selected = previously_selected
             .and_then(|path| self.entries.iter().position(|item| item.path == path))
             .unwrap_or_else(|| {
@@ -101,9 +153,7 @@ impl App {
     pub(super) fn update_preview(&mut self) {
         self.preview = match self.entries.get(self.selected) {
             None => "This directory is empty.".to_owned(),
-            Some(entry) if entry.is_dir => {
-                format!("Directory: {}\n\nPress Enter to open it.", entry.name)
-            }
+            Some(entry) if entry.is_dir => directory_preview(entry, self.show_hidden_folders),
             Some(entry) => match fs::metadata(&entry.path) {
                 Ok(info) if info.len() > 256_000 => {
                     "File too large to preview (256 KB limit).".to_owned()

@@ -20,6 +20,9 @@ See [Vim-style commands](VIM-COMMANDS.md) for the Ex reference, inherited editor
 | Browser | `Ctrl+T` | Return to previously linked note |
 | Editor (Normal) | `/`, `?`, `n`, `N` | In-note search forward/backward and repeat matches |
 | Editor | `i`, `Esc` | Enter Insert mode / return to Normal mode |
+| Editor | Left mouse click | Move cursor in the note without changing Insert or Normal mode |
+| Editor (Insert) | `(`, `[`, `{`, `"`, `'` | Insert matching delimiter and position cursor inside |
+| Editor (Insert) | Matching closer / `Backspace` | Skip existing closer / delete an empty pair |
 | Editor | `h` / `j` / `k` / `l`, `w` / `b`, `gg` / `G` | Vim cursor navigation |
 | Editor | `u`, `Ctrl+R`, `v` | Undo, redo, Visual mode |
 | Editor / Outline | `Ctrl+S` | Save active note |
@@ -28,8 +31,10 @@ See [Vim-style commands](VIM-COMMANDS.md) for the Ex reference, inherited editor
 | Editor (Normal) | `:w`, `:wq`, `:q`, `:q!` | Save; save and close; close; discard and close |
 | Editor (Normal / Insert, Markdown) | `Ctrl+K` / `Alt+I` | Insert Markdown link / image reference |
 | Editor (Normal, Markdown) | `:link` / `:image` | Open link / image form |
-| Editor (Insert, Markdown) | `[[` | Search and insert a wiki link to an existing note |
-| Editor | `Ctrl+O`, `Ctrl+B`, `Ctrl+T` | Outgoing links, backlinks, return to previously linked note |
+| Editor (Insert, Markdown) | `[[` | Search and insert a note, heading or block wiki link |
+| Wiki-link picker | `#` / `Tab` | Choose heading or block; `#` with empty note query selects current note |
+| Anchor picker | `Backspace` (empty search) | Return to note selection |
+| Editor | `Ctrl+O`, `Ctrl+B`, `Ctrl+T` | Outgoing links, backlinks, return to previous link-navigation position |
 | Editor | `Ctrl+P`, `Ctrl+E` | Zotero citation picker; snippet picker (empty note only) |
 | Global (outside modal input) | `Ctrl+F`, `Alt+T` | Full-text search; search YAML tags |
 | Global (outside modal input) | `Alt+h` / `Alt+l` (or `Alt+←` / `Alt+→`) | Narrow / widen file-browser pane |

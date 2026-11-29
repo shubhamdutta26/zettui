@@ -133,6 +133,7 @@ fn draw_outline(
 
 impl App {
     pub(super) fn draw(&mut self, frame: &mut Frame) {
+        self.editor_mouse_area = Rect::default();
         let theme = self.theme;
         let statistics_warning = self
             .statistics
@@ -415,6 +416,7 @@ impl App {
                 self.note_search.active,
                 focus_range,
             ));
+            self.editor_mouse_area = inner;
             frame.render_widget(
                 EditorView::new(&mut note.state)
                     .wrap(self.writing.editor.word_wrap)

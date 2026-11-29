@@ -16,6 +16,7 @@ const MAX_NOTE_BYTES: u64 = 256_000;
 pub struct LinkItem {
     pub label: String,
     pub target: Option<PathBuf>,
+    pub anchor: Option<String>,
 }
 
 /// A safe-to-insert link to an already existing text note.
@@ -24,6 +25,97 @@ pub struct LinkItem {
 pub struct NoteSuggestion {
     pub label: String,
     pub link: String,
+}
+
+/// A heading or explicitly named block at a zero-based source row.
+#[derive(Debug, PartialEq, Eq)]
+struct Anchor {
+    name: String,
+    label: String,
+    row: usize,
+}
+
+fn anchors(text: &str) -> Vec<Anchor> {
+    let mut result: Vec<_> = crate::heading_source::extract(text)
+        .into_iter()
+        .filter(|h| !h.title.is_empty() && !h.title.starts_with('^'))
+        .map(|h| Anchor {
+            name: h.title.to_owned(),
+            label: format!("{} {}", "#".repeat(h.level), h.title),
+            row: h.row,
+        })
+        .collect();
+    crate::heading_source::visit_source_lines(text, |row, line| {
+        // Explicit ASCII IDs at the end of a source line, not inline citations.
+        let line = line.trim_end();
+        if line.contains("<!--") {
+            return;
+        }
+        let Some(id) = line
+            .split_whitespace()
+            .last()
+            .and_then(|s| s.strip_prefix('^'))
+        else {
+            return;
+        };
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return;
+        }
+        let name = format!("^{id}");
+        let excerpt: String = line[..line.len() - name.len()]
+            .trim()
+            .chars()
+            .take(80)
+            .collect();
+        result.push(Anchor {
+            label: format!("{name} — {excerpt}"),
+            name,
+            row,
+        });
+    });
+    result.sort_by_key(|anchor| anchor.row);
+    result
+}
+
+/// Resolve an exact (case-insensitive) wiki heading or block ID. Duplicates
+/// are errors rather than silently jumping to an arbitrary section.
+pub fn anchor_row(text: &str, fragment: &str) -> Result<usize, String> {
+    let fragment = fragment.trim();
+    let folded = fragment.to_lowercase();
+    let matches: Vec<_> = anchors(text)
+        .into_iter()
+        .filter(|anchor| anchor.name.to_lowercase() == folded)
+        .collect();
+    match matches.as_slice() {
+        [anchor] => Ok(anchor.row),
+        [] => Err(format!("Anchor not found: #{fragment}")),
+        _ => Err(format!(
+            "Ambiguous anchor: #{fragment}. Use a unique heading or block ID."
+        )),
+    }
+}
+
+/// Only offer uniquely addressable anchors; use explicit IDs for duplicate headings.
+pub fn anchor_suggestions(text: &str, note: &str) -> Vec<NoteSuggestion> {
+    let anchors = anchors(text);
+    let mut counts = HashMap::new();
+    for anchor in &anchors {
+        *counts.entry(anchor.name.to_lowercase()).or_insert(0usize) += 1;
+    }
+    anchors
+        .into_iter()
+        .filter(|anchor| {
+            counts[&anchor.name.to_lowercase()] == 1 && !anchor.name.contains(['|', '[', ']'])
+        })
+        .map(|anchor| NoteSuggestion {
+            label: anchor.label,
+            link: format!("{note}#{}", anchor.name),
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -346,7 +438,14 @@ impl Index {
     fn resolve(&self, source: &Path, link: &RawLink) -> Resolution {
         let raw = strip_fragment(&link.text);
         if raw.is_empty() {
-            return Resolution::Missing;
+            return if matches!(link.kind, LinkKind::Wiki)
+                && link.text.starts_with('#')
+                && self.source_paths.contains(source)
+            {
+                Resolution::Found(source.to_path_buf())
+            } else {
+                Resolution::Missing
+            };
         }
         match link.kind {
             LinkKind::Wiki => self.resolve_wiki(source, raw),
@@ -432,9 +531,10 @@ impl Index {
         self.unique_ids(Self::lookup(&self.relative_paths, &relative))
     }
 
-    fn read_source(&self, source: &Path) -> io::Result<Vec<RawLink>> {
+    /// Read a bounded, indexed note without following changed symlinks.
+    pub fn anchor_text(&self, source: &Path) -> io::Result<String> {
         if !self.source_paths.contains(source) {
-            return Ok(Vec::new());
+            return Ok(String::new());
         }
         let metadata = fs::symlink_metadata(source)?;
         if !metadata.is_file() || source.canonicalize()? != source {
@@ -443,9 +543,20 @@ impl Index {
             ));
         }
         if metadata.len() > MAX_NOTE_BYTES {
-            return Ok(Vec::new());
+            return Ok(String::new());
         }
-        Ok(parse_links(&fs::read_to_string(source)?))
+        fs::read_to_string(source)
+    }
+
+    fn read_source(&self, source: &Path) -> io::Result<Vec<RawLink>> {
+        Ok(parse_links(&self.anchor_text(source)?))
+    }
+
+    pub fn wiki_target(&self, source: &Path, link: &str) -> Option<PathBuf> {
+        match self.resolve_wiki(source, link) {
+            Resolution::Found(path) => Some(path),
+            _ => None,
+        }
     }
 
     /// Suggest notes for the wiki-link completion picker. Do not suggest a
@@ -490,8 +601,16 @@ impl Index {
     }
 
     pub fn outgoing(&self, source: &Path) -> io::Result<Vec<LinkItem>> {
+        Ok(self.outgoing_links(source, self.read_source(source)?))
+    }
+
+    pub fn outgoing_text(&self, source: &Path, text: &str) -> Vec<LinkItem> {
+        self.outgoing_links(source, parse_links(text))
+    }
+
+    fn outgoing_links(&self, source: &Path, links: Vec<RawLink>) -> Vec<LinkItem> {
         let mut result = Vec::new();
-        for link in self.read_source(source)? {
+        for link in links {
             let resolution = self.resolve(source, &link);
             let (target, suffix) = match resolution {
                 Resolution::Found(path) => (Some(path), ""),
@@ -501,9 +620,16 @@ impl Index {
             result.push(LinkItem {
                 label: format!("{}{}", link.text, suffix),
                 target,
+                anchor: if matches!(link.kind, LinkKind::Wiki) {
+                    link.text
+                        .split_once('#')
+                        .map(|(_, anchor)| anchor.trim().to_owned())
+                } else {
+                    None
+                },
             });
         }
-        Ok(result)
+        result
     }
 
     /// Build a Markdown-only knowledge graph from the existing resolver.
@@ -568,6 +694,7 @@ impl Index {
                         if count == 1 { "" } else { "s" }
                     ),
                     target: Some(note.path.clone()),
+                    anchor: None,
                 });
             }
         }
@@ -605,6 +732,57 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn anchors_reuse_heading_parser_and_reject_duplicates() {
+        let text = "---\ntitle: ^yaml\n---\n# Results ###\nData ^sample-1\n```md\n# Hidden\nFake ^hidden\n```\n## Same\n## same\n<!-- Fake ^comment\nHidden ^inside\n-->\n# C#\n";
+        assert_eq!(anchor_row(text, "results"), Ok(3));
+        assert_eq!(anchor_row(text, "^sample-1"), Ok(4));
+        assert_eq!(anchor_row(text, "C#"), Ok(14));
+        for missing in ["Hidden", "^hidden", "^yaml", "^comment", "^inside"] {
+            assert!(anchor_row(text, missing).is_err());
+        }
+        assert!(anchor_row(text, "Same").unwrap_err().contains("Ambiguous"));
+        assert!(anchor_row("A ^id\nB ^ID", "^id").is_err());
+        let suggestions = anchor_suggestions(text, "Target");
+        assert_eq!(
+            suggestions
+                .iter()
+                .map(|item| item.link.as_str())
+                .collect::<Vec<_>>(),
+            ["Target#Results", "Target#^sample-1", "Target#C#"]
+        );
+    }
+
+    #[test]
+    fn plain_and_fragment_links_share_note_resolution_and_graph_edges() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Source.md");
+        let target = dir.path().join("Target.md");
+        fs::write(
+            &source,
+            "[[Target]] [[Target#Results|alias]] [[Target#^sample]] [[#Here]]\n# Here",
+        )
+        .unwrap();
+        fs::write(&target, "# Results\nData ^sample").unwrap();
+        let index = Index::build(dir.path()).unwrap();
+        let links = index.outgoing(&source).unwrap();
+        assert_eq!(links.len(), 4);
+        assert_eq!(links[0].anchor, None);
+        assert_eq!(links[1].anchor.as_deref(), Some("Results"));
+        assert_eq!(links[2].anchor.as_deref(), Some("^sample"));
+        assert_eq!(links[3].target.as_ref(), Some(&source));
+        assert!(
+            links[..3]
+                .iter()
+                .all(|link| link.target.as_ref() == Some(&target))
+        );
+        assert_eq!(
+            index.backlinks(&target).unwrap()[0].label,
+            "Source.md  (3 links)"
+        );
+        assert_eq!(index.graph().unwrap().edges().len(), 1);
     }
 
     #[test]

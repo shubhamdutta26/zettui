@@ -20,6 +20,12 @@ Search, tag, filename, citation, wiki-link and snippet pickers share a theme-awa
 
 Markdown notes use theme-aware source highlighting in the browser preview and editor. Headings, emphasis, inline code, fenced code, YAML frontmatter, links, wiki links, tags, Pandoc citations, math, task markers, blockquotes and comments have distinct styles. Heading levels H1–H6 use six distinct colors (including the heading markers), with separate light and dark palettes. Other formatting delimiters remain visible but muted. Fenced code uses lightweight language-aware lexical coloring for common languages; unknown languages remain plain. This is source highlighting, not a complete Markdown renderer or language parser. Existing themes and `[colors]` overrides supply the palette; `[markdown]` and `[markdown.heading_colors]` offer optional customization.
 
+Selecting a folder in the browser shows its immediate contents in Preview, with folders first, followed by files. It respects hidden-folder visibility and excludes symlinks and `.git`. Preview stays read-only; press Enter to open the folder.
+
+In an open note, left-click the text to move the cursor without changing Normal or Insert mode. Modal dialogs retain input focus. Use the terminal’s mouse-capture override (often Shift+drag) for native text selection.
+
+In Insert mode, parentheses, square and curly brackets, and single and double quotes automatically close. Typing the matching closing character skips it; Backspace between an empty pair removes both. Escaped delimiters and apostrophes inside words remain literal. Typing `[[` still opens the Markdown wiki-link picker; cancel it to enter a target manually inside `[[]]`.
+
 The active Files panel or opened-note editor uses heavy Unicode border characters; the read-only Preview remains inactive. Enter still opens notes, and `l` still only enters directories. Search matches are overlaid on syntax highlighting. No changes to the stored Markdown are made by highlighting.
 
 ## Panel layout
@@ -62,11 +68,14 @@ be empty; the destination is required. Paths are relative to the note unless
 absolute, and spaces/parentheses are percent-encoded. The reference is inserted
 at the cursor using the editor's undo history and is not saved automatically.
 The original editor mode is retained. Image files are not copied, downloaded or
-rendered by the insertion form; existing wiki-link completion is unchanged.
+rendered by the insertion form; wiki-link completion is separate.
 
 ## Notes and snippets
 
 - `[[Note Name]]` links, outgoing links, and backlinks work across your notes; duplicate filenames may require folder-qualified links.
+- To link a section, type `[[`, search for a note, then press `#` or `Tab` to choose one of its headings or block IDs. Press Enter to insert the selected target. Enter in the first picker still inserts a plain note link. Type `#` immediately after opening the picker for headings and blocks in the current note. Backspace on an empty anchor search returns to note selection.
+- Examples: `[[Note#Results]]`, `[[#Results]]`, `[[Note#Results|Read more]]`, `[[Note#^experiment-1]]`. To define a block, append a unique ID such as `^experiment-1` to the end of its source line, separated by whitespace. IDs use ASCII letters, digits, hyphens and underscores. Anchor matching is case-insensitive; duplicate headings or IDs are ambiguous. The heading parser supports top-level ATX H1–H6, not Setext headings. An explicit block ID is useful when headings repeat.
+- In Normal mode, use `Ctrl+O` and Enter on a link to jump to its destination. `Ctrl+T` returns to the previous cursor position, including within the same note. Outgoing links and destination anchors use open buffers when available, including unsaved edits. Backlinks and the knowledge graph still reflect saved files and connect notes rather than individual anchors. Missing anchors report an error after opening the destination note.
 - Place `.md`, `.txt`, `.snippet` or extensionless snippets (up to 32 KiB each) in `~/.config/zettui/snippets/` (or `snippets_dir`); only the top level is scanned. In an empty note, press `Ctrl+E`, pick a snippet, and fill its numbered fields. Date variables and `$ZKN_ID` expand automatically.
 - `Ctrl+P` searches your Zotero bibliography and inserts Pandoc-style citations such as `[@Jain2017]`.
 - `Ctrl+F` searches saved text in nested folders; `Alt+T` searches YAML frontmatter `tags:`. Search does not include unsaved edits or inline `#hashtags`. Files larger than 1 MiB are skipped; indexing is capped at 20,000 files and 128 MiB of file contents. Hidden entries and symlinks are skipped. The editor separately limits opening files to 256,000 bytes (256 KB). See [Troubleshooting](TROUBLESHOOTING.md) for other limits.

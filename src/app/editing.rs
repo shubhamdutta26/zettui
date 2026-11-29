@@ -322,27 +322,102 @@ impl App {
             return;
         }
 
-        let opening_bracket = self.editor.as_ref().is_some_and(|note| {
-            note.state.mode == EditorMode::Insert
-                && note
-                    .path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        matches!(ext.to_ascii_lowercase().as_str(), "md" | "markdown")
-                    })
-                && key.code == KeyCode::Char('[')
-                && !key
-                    .modifiers
-                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-        });
-        let open_picker = opening_bracket && self.pending_open_bracket;
+        if self.handle_auto_pair(key) {
+            return;
+        }
+        self.pending_open_bracket = false;
         if let Some(note) = self.editor.as_mut() {
             self.editor_keys.on_key_event(key, &mut note.state);
         }
-        self.pending_open_bracket = opening_bracket && !open_picker;
+    }
+
+    /// Pair only directly typed Insert-mode characters. Programmatic Markdown,
+    /// snippet and citation insertion still goes straight through EdTUI.
+    fn handle_auto_pair(&mut self, key: KeyEvent) -> bool {
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+            || !matches!(
+                key.code,
+                KeyCode::Char('(' | ')' | '[' | ']' | '{' | '}' | '\'' | '"') | KeyCode::Backspace
+            )
+        {
+            return false;
+        }
+        let Some(note) = self.editor.as_mut() else {
+            return false;
+        };
+        if note.state.mode != EditorMode::Insert {
+            return false;
+        }
+        let source = note.state.lines.to_string();
+        let line = source.split('\n').nth(note.state.cursor.row).unwrap_or("");
+        let col = note.state.cursor.col;
+        let mut chars = line.chars();
+        let mut previous = None;
+        let mut backslashes = 0;
+        for ch in chars.by_ref().take(col) {
+            previous = Some(ch);
+            backslashes = if ch == '\\' { backslashes + 1 } else { 0 };
+        }
+        let next = chars.next();
+        let escaped = backslashes & 1 != 0;
+        if key.code == KeyCode::Backspace {
+            if previous
+                .and_then(pair_closer)
+                .is_some_and(|close| Some(close) == next)
+            {
+                // Remove both empty delimiters through the editor's undo machinery.
+                note.state.cursor.col += 1;
+                for _ in 0..2 {
+                    self.editor_keys.on_key_event(key, &mut note.state);
+                }
+                return true;
+            }
+            return false;
+        }
+        let KeyCode::Char(ch) = key.code else {
+            return false;
+        };
+        if escaped {
+            return false;
+        }
+        if matches!(ch, ')' | ']' | '}' | '\'' | '"') && next == Some(ch) {
+            note.state.cursor.col += 1;
+            return true;
+        }
+        let Some(close) = pair_closer(ch) else {
+            return false;
+        };
+        // Do not turn apostrophes in prose, or quotes inside a word, into pairs.
+        if matches!(ch, '\'' | '"')
+            && (previous.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                || next.is_some_and(|c| c.is_alphanumeric() || c == '_'))
+        {
+            return false;
+        }
+        let wiki = ch == '[' && crate::markdown::is_markdown(&note.path);
+        let open_picker = wiki && self.pending_open_bracket;
+        self.editor_keys.on_key_event(key, &mut note.state);
+        self.editor_keys.on_key_event(
+            KeyEvent::new(KeyCode::Char(close), KeyModifiers::NONE),
+            &mut note.state,
+        );
+        note.state.cursor.col = note.state.cursor.col.saturating_sub(1);
+        self.pending_open_bracket = wiki && !open_picker;
         if open_picker {
             self.open_wiki_completion();
         }
+        true
+    }
+}
+
+fn pair_closer(ch: char) -> Option<char> {
+    match ch {
+        '(' => Some(')'),
+        '[' => Some(']'),
+        '{' => Some('}'),
+        '\'' | '"' => Some(ch),
+        _ => None,
     }
 }

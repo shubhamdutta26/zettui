@@ -1,15 +1,29 @@
-//! Terminal lifecycle, cursor shape and keyboard event routing.
+//! Terminal lifecycle, cursor shape and input event routing.
 
 use super::App;
 use crate::commands::{Command, KeyScope};
 use crossterm::cursor::SetCursorStyle;
-use crossterm::event::{self, Event, KeyEvent, KeyEventKind};
-use edtui::EditorMode;
-use ratatui::DefaultTerminal;
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEvent, KeyEventKind, MouseButton,
+    MouseEvent, MouseEventKind,
+};
+use edtui::{EditorEventHandler, EditorMode};
+use ratatui::{DefaultTerminal, layout::Position};
 use std::{io, time::Duration};
+
+// Restore native terminal mouse selection on exit, including unwinding.
+struct MouseCapture;
+
+impl Drop for MouseCapture {
+    fn drop(&mut self) {
+        let _ = crossterm::execute!(io::stdout(), DisableMouseCapture);
+    }
+}
 
 impl App {
     pub(super) fn run(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        let _mouse_capture = MouseCapture;
+        crossterm::execute!(io::stdout(), EnableMouseCapture)?;
         let result = self.run_loop(terminal);
         // Restore the cursor configured by the user in Foot/other terminals.
         let reset = crossterm::execute!(io::stdout(), SetCursorStyle::DefaultUserShape);
@@ -53,13 +67,56 @@ impl App {
             if !event::poll(Duration::from_millis(400))? {
                 continue;
             }
-            let Event::Key(key) = event::read()? else {
-                continue;
-            };
-            if self.route_key(key)? {
-                return Ok(());
+            match event::read()? {
+                Event::Key(key) => {
+                    if self.route_key(key)? {
+                        return Ok(());
+                    }
+                }
+                Event::Mouse(mouse) => self.route_mouse(mouse),
+                _ => {}
             }
         }
+    }
+
+    /// Use EdTUI's own rendered-coordinate mapping rather than guessing from
+    /// line numbers, scroll offsets, wrapping, or Unicode character widths.
+    fn route_mouse(&mut self, mouse: MouseEvent) {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left)
+            || !mouse.modifiers.is_empty()
+            || self.has_active_popup()
+            || self.note_search.input.is_some()
+            || !self
+                .editor_mouse_area
+                .contains(Position::new(mouse.column, mouse.row))
+        {
+            return;
+        }
+        let Some(note) = self.editor.as_mut() else {
+            return;
+        };
+        let insert = note.state.mode == EditorMode::Insert;
+        if !matches!(
+            note.state.mode,
+            EditorMode::Normal | EditorMode::Insert | EditorMode::Visual
+        ) {
+            return;
+        }
+        self.editor_keys = EditorEventHandler::default();
+        self.editor_keys.on_mouse_event(mouse, &mut note.state);
+        // A plain click moves the caret, rather than starting a selection.
+        note.state.mode = if insert {
+            EditorMode::Insert
+        } else {
+            EditorMode::Normal
+        };
+        note.state.selection = None;
+        self.outline_view.focused = false;
+        self.writing.leader = false;
+        self.buffer_prefix = None;
+        self.pending_open_bracket = false;
+        self.note_search.painted.clear();
+        note.state.clear_highlights();
     }
 
     /// Observe the result of a routed key, including modal insertions and Vim
@@ -216,6 +273,108 @@ mod tests {
         for ch in text.chars() {
             press(app, KeyCode::Char(ch));
         }
+    }
+
+    #[test]
+    fn mouse_click_moves_cursor_without_editing_or_crossing_modal_boundaries() {
+        let (_dir, mut app) = fixture();
+        press(&mut app, KeyCode::Enter);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 25)).unwrap();
+        for insert in [false, true] {
+            if insert {
+                press(&mut app, KeyCode::Char('i'));
+            }
+            app.editor.as_mut().unwrap().state.cursor = edtui::Index2::new(1, 2);
+            terminal.draw(|frame| app.draw(frame)).unwrap();
+            let target = app
+                .editor
+                .as_ref()
+                .unwrap()
+                .state
+                .cursor_screen_position()
+                .unwrap();
+            app.editor.as_mut().unwrap().state.cursor = edtui::Index2::new(0, 0);
+            terminal.draw(|frame| app.draw(frame)).unwrap();
+            let click = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: target.x,
+                row: target.y,
+                modifiers: KeyModifiers::NONE,
+            };
+            app.route_mouse(click);
+            let note = app.editor.as_ref().unwrap();
+            assert_eq!(note.state.cursor, edtui::Index2::new(1, 2));
+            assert_eq!(note.state.mode == EditorMode::Insert, insert);
+            assert!(!note.is_dirty());
+            app.route_mouse(MouseEvent {
+                column: 0,
+                row: 0,
+                ..click
+            });
+            assert_eq!(
+                app.editor.as_ref().unwrap().state.cursor,
+                edtui::Index2::new(1, 2)
+            );
+            app.command = Some(String::new());
+            app.editor.as_mut().unwrap().state.cursor = edtui::Index2::new(0, 0);
+            app.route_mouse(click);
+            assert_eq!(
+                app.editor.as_ref().unwrap().state.cursor,
+                edtui::Index2::new(0, 0)
+            );
+            app.command = None;
+        }
+    }
+
+    #[test]
+    fn insert_mode_pairs_skips_and_removes_delimiters() {
+        let (dir, mut app) = fixture();
+        let path = dir.path().join("Empty.md");
+        fs::write(&path, "").unwrap();
+        app.editor.open(&path).unwrap();
+        press(&mut app, KeyCode::Char('i'));
+        for (open, close) in [('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')] {
+            press(&mut app, KeyCode::Char(open));
+            let note = app.editor.as_ref().unwrap();
+            assert_eq!(note.state.lines.to_string(), format!("{open}{close}"));
+            assert_eq!(note.state.cursor, edtui::Index2::new(0, 1));
+            press(&mut app, KeyCode::Backspace);
+            assert_eq!(app.editor.as_ref().unwrap().state.lines.to_string(), "");
+        }
+        let text = "{[x(y)]} \"hello\" 'world' don't";
+        type_text(&mut app, text);
+        assert_eq!(app.editor.as_ref().unwrap().state.lines.to_string(), text);
+        type_text(&mut app, r" \(");
+        assert_eq!(
+            app.editor.as_ref().unwrap().state.lines.to_string(),
+            format!(r"{text} \(")
+        );
+    }
+
+    #[test]
+    fn directory_preview_lists_children_without_entering_directory() {
+        let (dir, mut app) = fixture();
+        let folder = dir.path().join("Projects");
+        fs::create_dir_all(folder.join("Subfolder")).unwrap();
+        fs::create_dir(folder.join(".archive")).unwrap();
+        fs::create_dir(folder.join(".git")).unwrap();
+        fs::write(folder.join("Note.md"), "not previewed recursively").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(folder.join("Subfolder"), folder.join("shortcut")).unwrap();
+        app.refresh().unwrap();
+        app.select_path(&folder);
+        assert!(app.preview.contains("▸ Subfolder/"));
+        assert!(app.preview.contains("Note.md"));
+        assert!(!app.preview.contains(".archive"));
+        assert!(!app.preview.contains(".git"));
+        assert!(!app.preview.contains("shortcut"));
+        assert!(!app.preview.contains("not previewed recursively"));
+        assert_eq!(app.current_dir, app.root);
+        assert!(app.editor.is_none());
+        app.toggle_hidden_folders();
+        assert!(app.preview.contains(".archive/"));
+        assert!(!app.preview.contains(".git"));
     }
 
     #[test]
@@ -393,7 +552,7 @@ mod tests {
         fs::write(&path, "").unwrap();
         app.editor.open(&path).unwrap();
         press(&mut app, KeyCode::Char('i'));
-        let literal = ":w /?nN ]b [b bc";
+        let literal = ":w /?nN ]b [b bc]";
         type_text(&mut app, literal);
         for code in [KeyCode::F(5), KeyCode::F(6), KeyCode::F(7), KeyCode::F(8)] {
             press(&mut app, code);
@@ -534,7 +693,7 @@ mod tests {
                 .any(|note| note.path == old && note.is_dirty())
         );
         assert!(app.graph_selection.is_none());
-        assert_eq!(app.history.last(), Some(&old));
+        assert_eq!(app.history.last().map(|(path, _)| path), Some(&old));
     }
 
     #[test]

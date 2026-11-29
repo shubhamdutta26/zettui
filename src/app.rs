@@ -76,8 +76,9 @@ struct CitationDialog {
 }
 
 /// Insert-mode wiki-link completion, opened immediately after typing `[[`.
-/// Search text belongs to this dialog; the editor still contains literal `[[`.
+/// Search text belongs to this dialog; the editor contains paired `[[]]`.
 struct WikiCompletionDialog {
+    anchor_note: Option<String>,
     suggestions: Vec<NoteSuggestion>,
     query: String,
     matches: Vec<usize>,
@@ -87,6 +88,7 @@ struct WikiCompletionDialog {
 impl WikiCompletionDialog {
     fn new(suggestions: Vec<NoteSuggestion>) -> Self {
         let mut dialog = Self {
+            anchor_note: None,
             suggestions,
             query: String::new(),
             matches: Vec::new(),
@@ -412,6 +414,7 @@ struct App {
     session_settings: crate::session::Settings,
     quit_requested: bool,
     editor_keys: EditorEventHandler,
+    editor_mouse_area: ratatui::layout::Rect,
     command: Option<String>,
     markdown_insert: Option<markdown_insert::InsertDialog>,
     note_search: NoteSearch,
@@ -447,7 +450,7 @@ struct App {
     writing: focus::Writing,
     markdown_settings: markdown::MarkdownSettings,
     highlight_cache: markdown::HighlightCache,
-    history: Vec<PathBuf>,
+    history: Vec<(PathBuf, edtui::Index2)>,
     message: String,
 }
 
@@ -491,6 +494,7 @@ impl App {
             session_settings: crate::session::Settings::default(),
             quit_requested: false,
             editor_keys: EditorEventHandler::default(),
+            editor_mouse_area: ratatui::layout::Rect::default(),
             command: None,
             markdown_insert: None,
             note_search: NoteSearch::default(),
@@ -675,6 +679,103 @@ mod lesson6_tests {
     }
 
     #[test]
+    fn wiki_anchor_completion_and_navigation_preserve_dirty_buffers() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Current.md");
+        let target = dir.path().join("Target.md");
+        fs::write(&source, "\n# Current\n").unwrap();
+        fs::write(&target, "# Intro\n\n## Results\nData ^sample\n").unwrap();
+        let mut app = App::new(
+            dir.path().to_path_buf(),
+            None,
+            ThemeChoice::Dark,
+            ColorOverrides::default(),
+            Appearance::Dark,
+            AutoThemes::default(),
+        )
+        .unwrap();
+        app.select_path(&source);
+        app.enter().unwrap();
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        app.handle_editor_key(key(KeyCode::Char('i')));
+        for _ in 0..2 {
+            app.handle_editor_key(key(KeyCode::Char('[')));
+        }
+        app.handle_wiki_completion_key(key(KeyCode::Tab));
+        assert_eq!(
+            app.wiki_completion.as_ref().unwrap().anchor_note.as_deref(),
+            Some("Target")
+        );
+        for ch in "Results".chars() {
+            app.handle_wiki_completion_key(key(KeyCode::Char(ch)));
+        }
+        app.handle_wiki_completion_key(key(KeyCode::Enter));
+        app.handle_editor_key(key(KeyCode::Esc));
+        assert!(
+            app.editor
+                .as_ref()
+                .unwrap()
+                .state
+                .lines
+                .to_string()
+                .contains("[[Target#Results]]")
+        );
+        let old_cursor = app.editor.as_ref().unwrap().state.cursor;
+        app.show_links(false);
+        app.handle_link_key(key(KeyCode::Enter));
+        assert_eq!(app.editor.as_ref().unwrap().path, target);
+        assert_eq!(app.editor.as_ref().unwrap().state.cursor.row, 2);
+        app.previous_note();
+        assert_eq!(app.editor.as_ref().unwrap().path, source);
+        assert_eq!(app.editor.as_ref().unwrap().state.cursor, old_cursor);
+        assert!(app.editor.as_ref().unwrap().is_dirty());
+    }
+
+    #[test]
+    fn same_note_anchor_picker_works_without_other_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Only.md");
+        fs::write(&source, "\n# Here\nBlock ^sample\n").unwrap();
+        let mut app = App::new(
+            dir.path().to_path_buf(),
+            None,
+            ThemeChoice::Dark,
+            ColorOverrides::default(),
+            Appearance::Dark,
+            AutoThemes::default(),
+        )
+        .unwrap();
+        app.select_path(&source);
+        app.enter().unwrap();
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        app.handle_editor_key(key(KeyCode::Char('i')));
+        for _ in 0..2 {
+            app.handle_editor_key(key(KeyCode::Char('[')));
+        }
+        app.handle_wiki_completion_key(key(KeyCode::Char('#')));
+        for ch in "^sample".chars() {
+            app.handle_wiki_completion_key(key(KeyCode::Char(ch)));
+        }
+        app.handle_wiki_completion_key(key(KeyCode::Enter));
+        app.handle_editor_key(key(KeyCode::Esc));
+        assert!(
+            app.editor
+                .as_ref()
+                .unwrap()
+                .state
+                .lines
+                .to_string()
+                .contains("[[#^sample]]")
+        );
+        let old_cursor = app.editor.as_ref().unwrap().state.cursor;
+        app.show_links(false);
+        app.handle_link_key(key(KeyCode::Enter));
+        assert_eq!(app.editor.as_ref().unwrap().state.cursor.row, 2);
+        app.previous_note();
+        assert_eq!(app.editor.as_ref().unwrap().state.cursor, old_cursor);
+    }
+
+    #[test]
     fn canceling_wiki_completion_leaves_literal_brackets() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("Current.md");
@@ -698,8 +799,20 @@ mod lesson6_tests {
         app.handle_wiki_completion_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(app.wiki_completion.is_none());
         let text = app.editor.as_ref().unwrap().state.lines.to_string();
-        assert!(text.contains("[["));
+        assert!(text.contains("[[]]"));
         assert!(!text.contains("[[Target]]"));
+        for ch in "Manual]]".chars() {
+            app.handle_editor_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(
+            app.editor
+                .as_ref()
+                .unwrap()
+                .state
+                .lines
+                .to_string()
+                .contains("[[Manual]]")
+        );
     }
 
     #[test]

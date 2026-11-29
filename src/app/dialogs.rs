@@ -158,19 +158,15 @@ impl App {
         match Index::build(&self.root) {
             Ok(index) => {
                 let suggestions = index.suggestions(&source);
-                if suggestions.is_empty() {
-                    self.message = "No resolvable notes to link. Type a link manually.".to_owned();
-                } else {
-                    self.wiki_completion = Some(WikiCompletionDialog::new(suggestions));
-                    self.message.clear();
-                }
+                self.wiki_completion = Some(WikiCompletionDialog::new(suggestions));
+                self.message.clear();
             }
             Err(e) => self.message = format!("Cannot scan notes for links: {e}"),
         }
     }
 
-    /// The editor already contains the opening `[[` characters. Add only the
-    /// resolved target and closing `]]`, through EdTUI for correct undo history.
+    /// Auto-pairing already inserted both opening and closing wiki brackets.
+    /// Insert the target between them, then advance past the closing pair.
     fn insert_wiki_completion(&mut self, link: &str) {
         let Some(note) = self.editor.as_mut() else {
             return;
@@ -178,13 +174,35 @@ impl App {
         if note.state.mode != EditorMode::Insert {
             return;
         }
-        for character in format!("{link}]]").chars() {
+        for character in link.chars() {
             self.editor_keys.on_key_event(
                 KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
                 &mut note.state,
             );
         }
+        note.state.cursor.col += 2;
         self.message = format!("Inserted [[{link}]] — use :w to save.");
+    }
+
+    /// The selected note supplies the prefix; a blank prefix means this note.
+    fn wiki_anchor_picker(&self, link: &str) -> Result<WikiCompletionDialog, String> {
+        let source = self.editor.as_ref().ok_or("No active note")?;
+        let text = if link.is_empty() {
+            source.state.lines.to_string()
+        } else {
+            let index = Index::build(&self.root).map_err(|e| e.to_string())?;
+            let path = index
+                .wiki_target(&source.path, link)
+                .ok_or("Note is missing or ambiguous")?;
+            if let Some(note) = self.editor.notes().iter().find(|note| note.path == path) {
+                note.state.lines.to_string()
+            } else {
+                index.anchor_text(&path).map_err(|e| e.to_string())?
+            }
+        };
+        let mut dialog = WikiCompletionDialog::new(crate::links::anchor_suggestions(&text, link));
+        dialog.anchor_note = Some(link.to_owned());
+        Ok(dialog)
     }
 
     pub(super) fn handle_wiki_completion_key(&mut self, key: KeyEvent) {
@@ -193,14 +211,40 @@ impl App {
         };
         match key.code {
             KeyCode::Esc => {
-                self.message = "Link picker canceled; [[ remains in the note.".to_owned();
+                self.message =
+                    "Link picker canceled; type a target inside the brackets.".to_owned();
+            }
+            KeyCode::Backspace if dialog.anchor_note.is_some() && dialog.query.is_empty() => {
+                self.open_wiki_completion();
+            }
+            KeyCode::Char('#') | KeyCode::Tab if dialog.anchor_note.is_none() => {
+                let prefix = if key.code == KeyCode::Char('#') && dialog.query.is_empty() {
+                    Some(String::new())
+                } else {
+                    dialog
+                        .matches
+                        .get(dialog.selected)
+                        .map(|&i| dialog.suggestions[i].link.clone())
+                };
+                if let Some(prefix) = prefix {
+                    match self.wiki_anchor_picker(&prefix) {
+                        Ok(picker) => {
+                            dialog = picker;
+                            self.message.clear();
+                        }
+                        Err(error) => self.message = format!("Cannot list anchors: {error}"),
+                    }
+                } else {
+                    self.message = "Select a note first.".to_owned();
+                }
+                self.wiki_completion = Some(dialog);
             }
             KeyCode::Enter => {
                 if let Some(&index) = dialog.matches.get(dialog.selected) {
                     let link = dialog.suggestions[index].link.clone();
                     self.insert_wiki_completion(&link);
                 } else {
-                    self.message = "No matching note. Change the search or press Esc.".to_owned();
+                    self.message = "No matching target. Change the search or press Esc.".to_owned();
                     self.wiki_completion = Some(dialog);
                 }
             }
@@ -493,6 +537,8 @@ impl App {
         let result = Index::build(&self.root).and_then(|index| {
             if backlinks {
                 index.backlinks(&source)
+            } else if let Some(note) = self.editor.as_ref() {
+                Ok(index.outgoing_text(&source, &note.state.lines.to_string()))
             } else {
                 index.outgoing(&source)
             }
@@ -515,8 +561,8 @@ impl App {
                     items,
                     selected: 0,
                 });
-                self.message = if unsaved {
-                    "Links reflect saved files; unsaved edits remain in memory.".to_owned()
+                self.message = if unsaved && backlinks {
+                    "Backlinks reflect saved files; unsaved edits remain in memory.".to_owned()
                 } else {
                     String::new()
                 };
@@ -536,7 +582,10 @@ impl App {
     /// Open or activate a linked note without discarding other buffers.
     /// History is kept for note-to-note navigation, not ordinary browser entry.
     pub(super) fn open_link_target(&mut self, target: PathBuf, record_history: bool) -> bool {
-        let old_path = self.editor.as_ref().map(|note| note.path.clone());
+        let old_position = self
+            .editor
+            .as_ref()
+            .map(|note| (note.path.clone(), note.state.cursor));
         match self.editor.open(&target) {
             Ok(false) => {
                 self.message = "Already editing this note.".to_owned();
@@ -548,7 +597,7 @@ impl App {
                 return false;
             }
         }
-        if record_history && let Some(old) = old_path {
+        if record_history && let Some(old) = old_position {
             self.history.push(old);
         }
         let target = self.editor.as_ref().expect("opened buffer").path.clone();
@@ -570,12 +619,52 @@ impl App {
     }
 
     pub(super) fn previous_note(&mut self) {
-        let Some(path) = self.history.last().cloned() else {
+        let Some((path, cursor)) = self.history.last().cloned() else {
             self.message = "No previous linked note in history.".to_owned();
             return;
         };
         if self.open_link_target(path, false) {
             self.history.pop();
+            if let Some(note) = self.editor.as_mut() {
+                let text = note.state.lines.to_string();
+                let row = cursor.row.min(text.split('\n').count().saturating_sub(1));
+                let col = cursor.col.min(
+                    text.split('\n')
+                        .nth(row)
+                        .unwrap_or("")
+                        .chars()
+                        .count()
+                        .saturating_sub(1),
+                );
+                note.state.cursor = Index2::new(row, col);
+                note.state.set_viewport_offset(0, row.saturating_sub(1));
+            }
+        }
+    }
+
+    fn open_anchored_link(&mut self, target: PathBuf, anchor: &str) {
+        let same_note = self.editor.as_ref().is_some_and(|note| note.path == target);
+        let previous = self
+            .editor
+            .as_ref()
+            .map(|note| (note.path.clone(), note.state.cursor));
+        if !self.open_link_target(target, true) {
+            return;
+        }
+        let Some(note) = self.editor.as_mut() else {
+            return;
+        };
+        match crate::links::anchor_row(&note.state.lines.to_string(), anchor) {
+            Ok(row) => {
+                if same_note && let Some(previous) = previous {
+                    self.history.push(previous);
+                }
+                note.state.cursor = Index2::new(row, 0);
+                note.state.set_viewport_offset(0, row.saturating_sub(1));
+                self.outline_view.focused = false;
+                self.message = format!("Jumped to #{anchor}");
+            }
+            Err(error) => self.message = error,
         }
     }
 
@@ -602,7 +691,11 @@ impl App {
                 if let Some(item) = item {
                     if let Some(target) = item.target {
                         self.links = None;
-                        self.open_link_target(target, true);
+                        if let Some(anchor) = item.anchor {
+                            self.open_anchored_link(target, &anchor);
+                        } else {
+                            self.open_link_target(target, true);
+                        }
                     } else {
                         self.message = "Unresolved/ambiguous link. Use a folder-qualified name or unique note ID.".to_owned();
                     }

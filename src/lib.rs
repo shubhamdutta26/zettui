@@ -2,6 +2,7 @@
 
 pub mod analytics;
 pub mod graph;
+pub mod heading_source;
 pub mod links;
 pub mod note_tags;
 pub mod statistics;
