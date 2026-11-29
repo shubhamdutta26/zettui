@@ -120,7 +120,7 @@ pkgrel=1
 pkgdesc='Local-first Vim-style terminal notes manager'
 arch=('x86_64')
 license=('MIT')
-optdepends=('python: knowledge graph' 'python-gobject: knowledge graph' 'gtk3: knowledge graph' 'webkit2gtk-4.1: knowledge graph')
+optdepends=('python: graphical graph and analytics' 'python-gobject: graphical graph and analytics' 'gtk3: graphical graph and analytics' 'webkit2gtk-4.1: graphical graph and analytics')
 source=("zettui_\${pkgver}_linux_x86_64.tar.gz")
 sha256sums=('${archive_sha}')
 

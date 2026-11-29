@@ -1,4 +1,4 @@
-# Writing analytics (introduced in v0.7.14)
+# Writing analytics (graphical since v0.8.4)
 
 ## Quick reference
 

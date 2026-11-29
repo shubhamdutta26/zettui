@@ -31,10 +31,11 @@ See the [user guide](docs/USER-GUIDE.md) and [keyboard shortcuts](docs/KEYBINDIN
 
 ## Installation
 
-Zettui **v0.8.3 — Interactive Knowledge Graph** adds a standalone graph viewer
-and retains the earlier editing enhancements, theme refinements and Research
-Toolkit. See the [changelog](CHANGELOG.md) and
-[release checklist](docs/RELEASE-CHECKLIST-0.8.3.md). COSMIC and physical
+Zettui **v0.8.4 — Graphical Writing Analytics & Editor Enhancements** replaces the
+terminal dashboard with a graphical one and adds mouse cursor navigation,
+automatic bracket/quote pairing, directory previews and heading/block links.
+See the [changelog](CHANGELOG.md) and
+[release checklist](docs/RELEASE-CHECKLIST-0.8.4.md). COSMIC and physical
 multi-computer statistics checks remain unverified unless retested.
 
 Download Linux releases from [GitHub Releases](https://github.com/shubhamdutta26/zettui/releases) (portable x86-64 archive, `.deb` for Debian/Ubuntu, `.rpm` for Fedora, or `PKGBUILD` for Arch/Omarchy), or build from source with a compatible Rust toolchain:
@@ -102,7 +103,7 @@ Zettui v0.7.12 adds keyboard-driven navigation without changing the plain-text s
 
 The outline and heading search use live, unsaved Markdown. Outline headings share the editor’s H1–H6 colors, including custom overrides when syntax highlighting is enabled; the selected entry retains its selection style. Collapse outline branches with `h`/`l`, select with `j`/`k`, and jump with Enter. The outline is hidden by default. The palette reuses existing commands and safety checks; `Ctrl+P` remains Zotero. See the [user guide](docs/USER-GUIDE.md), [keybindings](docs/KEYBINDINGS.md) and [configuration](docs/CONFIGURATION.md).
 
-## Writing Analytics (since v0.7.14)
+## Writing Analytics (graphical since v0.8.4)
 
 Open the writing dashboard with `F10`, the command palette or `:analytics` / `:stats`.
 It opens in a separate graphical window using the same optional GTK/WebKit runtime
@@ -156,6 +157,7 @@ See [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md) for the full command re
 ## Documentation
 
 - [User guide](docs/USER-GUIDE.md)
+- [Note linking tutorial](docs/NOTE-LINKING.md)
 - [Knowledge graph](docs/KNOWLEDGE-GRAPH.md)
 - [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md)
 - [Configuration](docs/CONFIGURATION.md)

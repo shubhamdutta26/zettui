@@ -72,6 +72,8 @@ rendered by the insertion form; wiki-link completion is separate.
 
 ## Notes and snippets
 
+See the [note linking tutorial](NOTE-LINKING.md) for a quick hands-on example.
+
 - `[[Note Name]]` links, outgoing links, and backlinks work across your notes; duplicate filenames may require folder-qualified links.
 - To link a section, type `[[`, search for a note, then press `#` or `Tab` to choose one of its headings or block IDs. Press Enter to insert the selected target. Enter in the first picker still inserts a plain note link. Type `#` immediately after opening the picker for headings and blocks in the current note. Backspace on an empty anchor search returns to note selection.
 - Examples: `[[Note#Results]]`, `[[#Results]]`, `[[Note#Results|Read more]]`, `[[Note#^experiment-1]]`. To define a block, append a unique ID such as `^experiment-1` to the end of its source line, separated by whitespace. IDs use ASCII letters, digits, hyphens and underscores. Anchor matching is case-insensitive; duplicate headings or IDs are ambiguous. The heading parser supports top-level ATX H1–H6, not Setext headings. An explicit block ID is useful when headings repeat.

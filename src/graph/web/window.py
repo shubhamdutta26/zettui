@@ -76,14 +76,14 @@ def main():
         page = json.loads(sys.stdin.readline()) if analytics else sys.stdin.read()
         # Cache failure must not prevent the knowledge graph from opening.
         key, count, cached = None, 0, None
-        try:
-            if not analytics:
+        if not analytics:
+            try:
                 key, count = graph_signature(page)
                 cached = load_layout(key, count)
-        except (ValueError, TypeError, KeyError, IndexError, RuntimeError):
-            pass
-        marker = '<script id="layout-cache" type="application/json">__ZETTUI_LAYOUT_CACHE__</script>'
-        page = page.replace(marker, '<script id="layout-cache" type="application/json">' + json.dumps(cached, separators=(",", ":")) + '</script>', 1)
+            except (ValueError, TypeError, KeyError, IndexError, RuntimeError):
+                pass
+            marker = '<script id="layout-cache" type="application/json">__ZETTUI_LAYOUT_CACHE__</script>'
+            page = page.replace(marker, '<script id="layout-cache" type="application/json">' + json.dumps(cached, separators=(",", ":")) + '</script>', 1)
         import gi
         gi.require_version("Gdk", "3.0")
         gi.require_version("Gtk", "3.0")
@@ -102,20 +102,6 @@ def main():
         view = WebKit2.WebView.new_with_context(context)
         view.get_settings().set_enable_javascript(True)
         manager = view.get_user_content_manager()
-        selection_sent = False
-
-        def on_open_note(_manager, result):
-            nonlocal selection_sent
-            value = result.get_js_value()
-            if selection_sent or not value.is_string():
-                return
-            node_id = value.to_string()
-            if not node_id or len(node_id) > 20 or not node_id.isascii() or not node_id.isdecimal():
-                return
-            selection_sent = True
-            print("OPEN " + node_id, flush=True)
-            window.close()
-
         if analytics:
             import threading
 
@@ -160,6 +146,20 @@ def main():
             reader = threading.Thread(target=read_updates, daemon=True)
             view.connect("load-changed", on_loaded)
         else:
+            selection_sent = False
+
+            def on_open_note(_manager, result):
+                nonlocal selection_sent
+                value = result.get_js_value()
+                if selection_sent or not value.is_string():
+                    return
+                node_id = value.to_string()
+                if not node_id or len(node_id) > 20 or not node_id.isascii() or not node_id.isdecimal():
+                    return
+                selection_sent = True
+                print("OPEN " + node_id, flush=True)
+                window.close()
+
             manager.connect("script-message-received::openNote", on_open_note)
             if not manager.register_script_message_handler("openNote"):
                 raise RuntimeError("Cannot register graph selection handler")

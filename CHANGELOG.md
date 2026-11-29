@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Graphical Writing Analytics and Editor Refinements
+## 0.8.4 — Graphical Writing Analytics & Editor Enhancements
 
 - Replace terminal-only analytics with a standalone, theme-aware GTK/WebKit dashboard.
 - Preserve all dashboard commands, keyboard navigation, statistics, goals and transfer formats.
@@ -9,6 +9,14 @@
 - Complete matching brackets and quotes in Insert mode, including empty-pair deletion and wiki-link compatibility.
 - Preview immediate directory contents using the browser’s visibility and sorting rules.
 - Optional heading and explicit block-ID wiki links, same-note anchors, anchor completion, and cursor-aware return navigation; plain note links remain unchanged.
+- Remove graph-only setup from the analytics launcher and reuse heatmap color calculations.
+- Update release checks, beginner linking guide and optional graphical package descriptions.
+
+### Compatibility
+
+- Existing notes, statistics JSON, goals and snapshot transfer formats are unchanged.
+- The optional Python GI / GTK 3 / WebKitGTK 4.1 runtime is shared by both graphical windows; terminal editing and statistics tracking do not require it.
+- See the [v0.8.4 release checklist](docs/RELEASE-CHECKLIST-0.8.4.md) for validation requirements.
 
 ## 0.8.3 — Interactive Knowledge Graph
 
