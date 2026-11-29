@@ -1,6 +1,6 @@
 //! Application state and coordination. Child modules share private state through App.
 
-mod analytics_dashboard;
+mod analytics_view;
 mod appearance;
 mod browser;
 mod buffer_navigation;
@@ -403,7 +403,7 @@ struct App {
     preview: String,
     editor: Buffers,
     statistics: Option<zettui::writing_activity::Tracker>,
-    analytics_dashboard: Option<analytics_dashboard::Dashboard>,
+    analytics_window: Option<analytics_view::Window>,
     graph_selection: Option<std::sync::mpsc::Receiver<PathBuf>>,
     buffer_picker: Option<crate::buffer_switcher::BufferSwitcher>,
     buffer_prefix: Option<char>,
@@ -482,7 +482,7 @@ impl App {
             preview: String::new(),
             editor: Buffers::default(),
             statistics: None,
-            analytics_dashboard: None,
+            analytics_window: None,
             graph_selection: None,
             buffer_picker: None,
             buffer_prefix: None,
@@ -537,7 +537,6 @@ impl App {
     fn has_active_popup(&self) -> bool {
         self.command.is_some()
             || self.markdown_insert.is_some()
-            || self.analytics_dashboard.is_some()
             || self.metadata.is_some()
             || self.export_dialog.is_some()
             || self.prompt.is_some()

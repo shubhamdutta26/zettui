@@ -98,7 +98,7 @@ pub(super) fn is_graph_note(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
 }
 
-fn hex(color: Color, fallback: &str) -> String {
+pub(super) fn hex(color: Color, fallback: &str) -> String {
     match color {
         Color::Rgb(r, g, b) => format!("#{r:02x}{g:02x}{b:02x}"),
         _ => fallback.to_owned(),

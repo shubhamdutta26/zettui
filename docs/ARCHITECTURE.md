@@ -16,7 +16,7 @@
 | `app/ui/popups.rs` | Shared popup chrome and picker rendering |
 | `app/buffer_navigation.rs` | Buffer switching, prefix keys, picker and bulk-save actions |
 | `app/session.rs` | Capture and restore workspace session metadata |
-| `app/analytics_dashboard.rs` and child modules | Dashboard lifecycle, key handling, Overview, Month and Year rendering |
+| `app/analytics_view.rs`, `graph/web/analytics.html` | Graphical analytics lifecycle, snapshot bridge, Overview, Month and Year rendering |
 
 These modules share `App` privately rather than passing large collections of state between unrelated public interfaces. Methods used by sibling modules have `pub(super)` visibility; implementation helpers remain private.
 
@@ -86,10 +86,10 @@ The vault, filename, wiki-link, snippet and citation pickers share query editing
 ## Writing activity
 
 `App::route_key` snapshots active-note text before routing a pressed key when
-tracking is enabled and the dashboard is closed. If the same path remains active
+tracking is enabled. If the same path remains active
 after dispatch, it records the before/after difference. The tracker batches
 activity and flushes periodically and on exit. The dashboard reads a combined
-saved/pending snapshot. Statistics state is installation-wide, not per workspace.
+saved/pending snapshot via the shared GTK/WebKit launcher. Statistics state is installation-wide, not per workspace.
 See [Writing analytics](WRITING-ANALYTICS.md) for data semantics and limitations.
 
 ## Rendering and theme caches

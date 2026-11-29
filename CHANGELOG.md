@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Graphical Writing Analytics
+
+- Replace terminal-only analytics with a standalone, theme-aware GTK/WebKit dashboard.
+- Preserve all dashboard commands, keyboard navigation, statistics, goals and transfer formats.
+- Reuse the knowledge graph runtime; no new Rust dependencies.
+
 ## 0.8.3 — Interactive Knowledge Graph
 
 ### Added

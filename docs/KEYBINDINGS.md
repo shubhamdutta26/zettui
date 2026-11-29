@@ -135,6 +135,8 @@ Missing settings use these defaults. Command changes are session-only. Heading c
 
 ## Writing analytics
 
+Dashboard navigation keys apply in the separate GTK/WebKit window.
+
 | Key | Action |
 | --- | --- |
 | `F10`, `:analytics`, `:stats` | Open writing analytics (`F8` palette also available) |

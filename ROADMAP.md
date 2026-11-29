@@ -45,6 +45,8 @@ See [release checklist](docs/RELEASE-CHECKLIST-0.8.3.md) before tagging.
 
 ## Planned
 
+- Graphical Writing Analytics: replace terminal dashboard with a shared GTK/WebKit runtime; retain all statistics and shortcuts.
+
 | Milestone | Possible work |
 | --- | --- |
 | 0.8.x | Search highlighting, ranked results, faster indexing, optional inline hashtag index |

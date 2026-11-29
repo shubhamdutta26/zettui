@@ -72,12 +72,14 @@ def store_layout(key, count, positions):
 
 def main():
     try:
-        page = sys.stdin.read()
+        analytics = sys.argv[1:] == ["analytics"]
+        page = json.loads(sys.stdin.readline()) if analytics else sys.stdin.read()
         # Cache failure must not prevent the knowledge graph from opening.
         key, count, cached = None, 0, None
         try:
-            key, count = graph_signature(page)
-            cached = load_layout(key, count)
+            if not analytics:
+                key, count = graph_signature(page)
+                cached = load_layout(key, count)
         except (ValueError, TypeError, KeyError, IndexError, RuntimeError):
             pass
         marker = '<script id="layout-cache" type="application/json">__ZETTUI_LAYOUT_CACHE__</script>'
@@ -87,12 +89,12 @@ def main():
         gi.require_version("Gtk", "3.0")
         gi.require_version("WebKit2", "4.1")
         from gi.repository import GLib
-        GLib.set_prgname("zettui-graph")
+        GLib.set_prgname("zettui-analytics" if analytics else "zettui-graph")
         from gi.repository import Gdk, Gtk, WebKit2
         if not Gtk.init_check()[0]:
             raise RuntimeError("No graphical desktop session is available")
-        window = Gtk.Window(title="Zettui — Knowledge Graph")
-        window.set_role("zettui-knowledge-graph")
+        window = Gtk.Window(title="Zettui — Writing Analytics" if analytics else "Zettui — Knowledge Graph")
+        window.set_role("zettui-writing-analytics" if analytics else "zettui-knowledge-graph")
         # Size is a request; tiling Wayland compositors may override it.
         window.set_default_size(900, 900)
         window.set_position(Gtk.WindowPosition.CENTER)
@@ -114,29 +116,73 @@ def main():
             print("OPEN " + node_id, flush=True)
             window.close()
 
-        manager.connect("script-message-received::openNote", on_open_note)
-        if not manager.register_script_message_handler("openNote"):
-            raise RuntimeError("Cannot register graph selection handler")
+        if analytics:
+            import threading
 
-        def on_save_layout(_manager, result):
-            if key is None:
-                return
-            try:
+            def on_action(_manager, result):
                 value = result.get_js_value()
                 if not value.is_string():
                     return
-                raw = value.to_string()
-                if len(raw) <= CACHE_LIMIT:
-                    store_layout(key, count, json.loads(raw))
-            except (ValueError, TypeError, OSError, RecursionError):
-                pass
+                action = value.to_string()
+                if action == "CLOSE":
+                    window.close()
+                elif action in ("REFRESH", "THEME"):
+                    print(action, flush=True)
 
-        manager.connect("script-message-received::saveLayout", on_save_layout)
-        # Failure to register the optional cache bridge is nonfatal.
-        manager.register_script_message_handler("saveLayout")
+            manager.connect("script-message-received::analyticsAction", on_action)
+            if not manager.register_script_message_handler("analyticsAction"):
+                raise RuntimeError("Cannot register analytics action handler")
+
+            def apply_update(data):
+                # Encode twice: the JS argument is a string, not executable input.
+                view.run_javascript("window.updateAnalytics(JSON.parse(" + json.dumps(data) + "))", None, None, None)
+                return False
+
+            def read_updates():
+                # Avoid a daemon holding Python's buffered stdin lock on exit.
+                pending = bytearray()
+                while True:
+                    chunk = os.read(sys.stdin.fileno(), 65536)
+                    if not chunk:
+                        break
+                    pending.extend(chunk)
+                    while b"\n" in pending:
+                        line, _, rest = pending.partition(b"\n")
+                        pending = rest
+                        GLib.idle_add(apply_update, line.decode("utf-8"))
+                GLib.idle_add(window.close)
+
+            # Start after the initial page is loaded, so the JS receiver exists.
+            def on_loaded(_view, event):
+                if event == WebKit2.LoadEvent.FINISHED and reader.ident is None:
+                    reader.start()
+
+            reader = threading.Thread(target=read_updates, daemon=True)
+            view.connect("load-changed", on_loaded)
+        else:
+            manager.connect("script-message-received::openNote", on_open_note)
+            if not manager.register_script_message_handler("openNote"):
+                raise RuntimeError("Cannot register graph selection handler")
+
+            def on_save_layout(_manager, result):
+                if key is None:
+                    return
+                try:
+                    value = result.get_js_value()
+                    if not value.is_string():
+                        return
+                    raw = value.to_string()
+                    if len(raw) <= CACHE_LIMIT:
+                        store_layout(key, count, json.loads(raw))
+                except (ValueError, TypeError, OSError, RecursionError):
+                    pass
+
+            manager.connect("script-message-received::saveLayout", on_save_layout)
+            # Failure to register the optional cache bridge is nonfatal.
+            manager.register_script_message_handler("saveLayout")
 
         def on_key(_window, event):
-            if event.keyval == Gdk.KEY_Escape:
+            if event.keyval == Gdk.KEY_Escape or (analytics and event.keyval in (Gdk.KEY_q, Gdk.KEY_F10) and not event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK)):
                 window.close()
                 return True
             return False
@@ -148,7 +194,7 @@ def main():
         print("READY", flush=True)
         Gtk.main()
     except Exception as exc:
-        print("GTK/WebKit graph launcher: " + str(exc).replace("\n", " "), flush=True)
+        print("GTK/WebKit launcher: " + str(exc).replace("\n", " "), flush=True)
         sys.exit(1)
 
 

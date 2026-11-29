@@ -101,6 +101,8 @@ The outline and heading search use live, unsaved Markdown. Outline headings shar
 ## Writing Analytics (since v0.7.14)
 
 Open the writing dashboard with `F10`, the command palette or `:analytics` / `:stats`.
+It opens in a separate graphical window using the same optional GTK/WebKit runtime
+as the knowledge graph. The terminal remains usable; shortcuts below apply in the dashboard.
 View writing goals, streaks, activity totals and a monthly calendar or yearly
 heatmap. `Tab` / `Shift+Tab` cycle views (`1` Overview, `2` Month, `3` Year),
 `h`/`l` move by day and `j`/`k` by week in calendar views (or scroll the Overview),

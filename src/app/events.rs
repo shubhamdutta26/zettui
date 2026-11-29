@@ -26,6 +26,7 @@ impl App {
                 tracker.flush_if_due();
             }
             self.poll_graph_selection();
+            self.poll_analytics();
             let in_insert = self.metadata.as_ref().map_or_else(
                 || {
                     self.editor
@@ -64,10 +65,7 @@ impl App {
     /// Observe the result of a routed key, including modal insertions and Vim
     /// commands. Never compare the contents of two different buffers.
     fn route_key(&mut self, key: KeyEvent) -> io::Result<bool> {
-        let before = if key.kind == KeyEventKind::Press
-            && self.statistics.is_some()
-            && self.analytics_dashboard.is_none()
-        {
+        let before = if key.kind == KeyEventKind::Press && self.statistics.is_some() {
             self.editor
                 .as_ref()
                 .map(|note| (note.path.clone(), note.state.lines.to_string()))
@@ -104,10 +102,6 @@ impl App {
         }
         if self.metadata.is_some() {
             self.handle_metadata_key(key);
-            return Ok(false);
-        }
-        if self.analytics_dashboard.is_some() {
-            self.handle_analytics_key(key);
             return Ok(false);
         }
         if self.snippet_form.is_some() {
@@ -544,22 +538,21 @@ mod tests {
     }
 
     #[test]
-    fn analytics_keys_are_modal_and_do_not_count_as_edits() {
+    fn analytics_commands_preserve_buffer_and_do_not_count_as_edits() {
         let (dir, mut app) = fixture();
         let state = dir.path().join("statistics.json");
         app.statistics = Some(zettui::writing_activity::Tracker::new(Some(state.clone())));
         press(&mut app, KeyCode::F(10));
-        assert!(app.analytics_dashboard.is_some());
-        press(&mut app, KeyCode::Char('q'));
-        assert!(app.analytics_dashboard.is_none());
+        assert!(app.analytics_window.is_some());
+        app.poll_analytics();
         press(&mut app, KeyCode::Enter);
         let before = app.editor.as_ref().unwrap().state.lines.to_string();
-        type_text(&mut app, ":analytics");
-        press(&mut app, KeyCode::Enter);
-        assert!(app.analytics_dashboard.is_some());
-        type_text(&mut app, "2hjkl3r");
-        press(&mut app, KeyCode::Esc);
-        assert!(app.analytics_dashboard.is_none());
+        for command in [":analytics", ":stats"] {
+            type_text(&mut app, command);
+            press(&mut app, KeyCode::Enter);
+            assert!(app.analytics_window.is_some());
+            app.poll_analytics();
+        }
         assert_eq!(app.editor.as_ref().unwrap().state.lines.to_string(), before);
         app.statistics.as_mut().unwrap().flush().unwrap();
         assert!(!state.exists());

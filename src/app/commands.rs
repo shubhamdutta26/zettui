@@ -27,7 +27,7 @@ impl App {
             Command::ToggleMetadata | Command::FocusMetadata => self.open_metadata(),
             Command::SearchHeadings => self.open_heading_search(),
             Command::OpenPalette => self.open_command_palette(),
-            Command::WritingAnalytics => self.open_analytics_dashboard(),
+            Command::WritingAnalytics => self.open_analytics(),
             Command::KnowledgeGraph => self.open_graph(false),
             Command::LocalKnowledgeGraph => self.open_graph(true),
             Command::CycleTheme => self.cycle_theme(),

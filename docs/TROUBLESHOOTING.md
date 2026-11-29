@@ -22,7 +22,9 @@ and [CLI](CLI.md).
 | Save refused after external edits | Preserve your unsaved text separately before closing or reopening. Zettui refuses to overwrite changed disk contents; it does not merge external edits automatically. |
 | Rename, move or Trash refused | Save and close affected open buffers first, including any inside the selected folder. |
 
-## Knowledge graph
+## Graphical windows
+
+- Writing analytics (`F10`, `:analytics`, `:stats`) uses the same GTK/WebKit runtime as the knowledge graph. Missing GUI dependencies do not disable statistics tracking or CLI transfers.
 
 - If `:graph` fails to open, install the optional system Python GI, GTK 3 and
   WebKitGTK 4.1 packages in [Knowledge graph](KNOWLEDGE-GRAPH.md), and use a

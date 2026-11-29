@@ -85,7 +85,9 @@ launch when session restoration is enabled, not unsaved note contents. See
 ## Writing analytics
 
 Press F10 outside modal input (`:analytics`, `:stats` or
-F8 command palette also work). Select `1` Overview, `2` Month or `3` Year;
+F8 command palette also work). The dashboard opens separately using the
+[knowledge graph runtime](KNOWLEDGE-GRAPH.md); the editor remains usable.
+With the dashboard focused, select `1` Overview, `2` Month or `3` Year;
 Tab cycles the views. Use `h`/`l` by day, `j`/`k` by week, `[`/`]` by period,
 `t` for today, `r` to refresh, `Ctrl+G` to cycle themes and Esc to close. Month
 and Year activity shading follows the current theme accent. Overview scrolls with `j`/`k`
