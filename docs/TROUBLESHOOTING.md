@@ -22,6 +22,22 @@ and [CLI](CLI.md).
 | Save refused after external edits | Preserve your unsaved text separately before closing or reopening. Zettui refuses to overwrite changed disk contents; it does not merge external edits automatically. |
 | Rename, move or Trash refused | Save and close affected open buffers first, including any inside the selected folder. |
 
+## Knowledge graph
+
+- If `:graph` fails to open, install the optional system Python GI, GTK 3 and
+  WebKitGTK 4.1 packages in [Knowledge graph](KNOWLEDGE-GRAPH.md), and use a
+  graphical Linux session. The launcher uses `/usr/bin/python3`, not a virtualenv.
+- Save changes and reopen the window if notes or links are missing. Check the
+  index limits, ambiguous links and ignored directories described above.
+- If motion is absent, click **Replay layout** to enable motion and repeat the
+  Elastic entrance. Turn Motion off if animation is unwanted.
+- If the graph opens slowly, narrow the workspace. The optional coordinate
+  cache avoids repeated layout calculations, not filesystem indexing. Delete
+  `$XDG_CACHE_HOME/zettui/graph-layout.json` (or `~/.cache/zettui/graph-layout.json`)
+  to force a new layout.
+- A tiling compositor can override the requested window size; use its floating
+  window controls. A changed Zettui theme is applied on the next opening.
+
 ## Keyboard and appearance
 
 - Press Esc to leave modal input or return to Normal mode before invoking

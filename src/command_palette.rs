@@ -79,6 +79,8 @@ mod tests {
             ("SAVE NOTE", Command::Save),
             ("f7", Command::SearchHeadings),
             ("zotero", Command::CitationPicker),
+            ("knowledge graph", Command::KnowledgeGraph),
+            ("local knowledge graph", Command::LocalKnowledgeGraph),
             ("insert markdown link", Command::InsertLink),
             ("insert markdown image", Command::InsertImage),
             ("insert markdown code block", Command::InsertCodeBlock),

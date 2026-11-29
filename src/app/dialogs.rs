@@ -535,7 +535,7 @@ impl App {
 
     /// Open or activate a linked note without discarding other buffers.
     /// History is kept for note-to-note navigation, not ordinary browser entry.
-    fn open_link_target(&mut self, target: PathBuf, record_history: bool) -> bool {
+    pub(super) fn open_link_target(&mut self, target: PathBuf, record_history: bool) -> bool {
         let old_path = self.editor.as_ref().map(|note| note.path.clone());
         match self.editor.open(&target) {
             Ok(false) => {

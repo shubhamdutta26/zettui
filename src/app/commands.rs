@@ -28,6 +28,8 @@ impl App {
             Command::SearchHeadings => self.open_heading_search(),
             Command::OpenPalette => self.open_command_palette(),
             Command::WritingAnalytics => self.open_analytics_dashboard(),
+            Command::KnowledgeGraph => self.open_graph(false),
+            Command::LocalKnowledgeGraph => self.open_graph(true),
             Command::CycleTheme => self.cycle_theme(),
             Command::Quit => {
                 // Browser-only binding. Do not permit a future caller to bypass dirty notes.

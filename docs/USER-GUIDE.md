@@ -36,6 +36,16 @@ Only context-appropriate commands are offered. Trash still requires confirmation
 
 Heading navigation recognizes top-level ATX headings (`#` through `######`), not Setext or list/blockquote headings. It ignores YAML frontmatter, fenced and indented code, multiline HTML comments and standalone display math. See [keyboard shortcuts](KEYBINDINGS.md) for all navigation bindings.
 
+## Knowledge graph
+
+Use `:graph` in Normal mode, or F8 → **Knowledge graph**, to explore saved
+Markdown links in a separate window. For the selected or open Markdown note,
+use `:graph local` or F8 → **Local knowledge graph**. Adjust hop depth, filter
+by folder or YAML tag, search or drag nodes, and choose **Open note** to return
+to the selected buffer. **Replay layout** plays the Elastic entrance; turn off
+Motion to disable transitions. See [Knowledge graph](KNOWLEDGE-GRAPH.md) for
+optional GTK/WebKit dependencies, the cache and limits.
+
 ## Floating commands and Markdown insertion
 
 In a note, press `:` in Normal mode to open the centered Ex command window.

@@ -17,9 +17,17 @@ impl App {
         let editing = note.is_some();
         let selected = self.entries.get(self.selected);
         match command {
-            QuitAll | SaveQuitAll | WritingAnalytics => true,
+            QuitAll | SaveQuitAll | WritingAnalytics | KnowledgeGraph => true,
             SearchText | SearchTags | ToggleFiles | TogglePreview | ToggleOutline
             | NarrowBrowser | WidenBrowser | NarrowOutline | WidenOutline | CycleTheme => true,
+            LocalKnowledgeGraph => note.map_or_else(
+                || {
+                    selected.is_some_and(|entry| {
+                        !entry.is_dir && super::graph_view::is_graph_note(&entry.path)
+                    })
+                },
+                |note| super::graph_view::is_graph_note(&note.path),
+            ),
             SearchHeadings | InsertLink | InsertImage | InsertCodeBlock => {
                 note.is_some_and(|note| markdown::is_markdown(&note.path))
             }

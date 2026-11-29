@@ -4,6 +4,7 @@
 //! links. Ambiguous links are shown but never opened arbitrarily.
 
 use std::{
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
 };
@@ -31,6 +32,7 @@ struct Note {
     stem: String,
     title: Option<String>,
     id: Option<String>,
+    tags: Vec<String>,
     // Path relative to the notes root (always with / separators).
     relative: String,
 }
@@ -38,6 +40,11 @@ struct Note {
 pub struct Index {
     root: PathBuf,
     notes: Vec<Note>,
+    // ASCII-folded keys preserve the existing resolver's comparison rules.
+    names: HashMap<String, Vec<usize>>,
+    relative_paths: HashMap<String, Vec<usize>>,
+    relative_stems: HashMap<String, Vec<usize>>,
+    source_paths: HashSet<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -152,6 +159,10 @@ fn visit(root: &Path, dir: &Path, notes: &mut Vec<Note>) -> io::Result<()> {
                 relative,
                 title: text.as_deref().and_then(|s| frontmatter_field(s, "title")),
                 id: text.as_deref().and_then(|s| frontmatter_field(s, "id")),
+                tags: text
+                    .as_deref()
+                    .map(crate::note_tags::frontmatter_tags)
+                    .unwrap_or_default(),
             });
         }
     }
@@ -239,10 +250,6 @@ fn parse_links(text: &str) -> Vec<RawLink> {
     found
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
-}
-
 fn normalize_relative(path: &Path) -> Option<PathBuf> {
     let mut parts = Vec::new();
     for part in path.components() {
@@ -272,7 +279,68 @@ impl Index {
         let mut notes = Vec::new();
         visit(&root, &root, &mut notes)?;
         notes.sort_by_key(|a| a.relative.to_lowercase());
-        Ok(Self { root, notes })
+        let mut names: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut relative_paths: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut relative_stems: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut source_paths = HashSet::new();
+        for (i, note) in notes.iter().enumerate() {
+            for name in [
+                Some(note.stem.as_str()),
+                note.title.as_deref(),
+                note.id.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let ids = names.entry(name.to_ascii_lowercase()).or_default();
+                // A note matching by stem AND title is still one candidate.
+                if ids.last() != Some(&i) {
+                    ids.push(i);
+                }
+            }
+            relative_paths
+                .entry(note.relative.to_ascii_lowercase())
+                .or_default()
+                .push(i);
+            relative_stems
+                .entry(note.relative_without_ext().to_ascii_lowercase())
+                .or_default()
+                .push(i);
+            if source_file(&note.path) {
+                source_paths.insert(note.path.clone());
+            }
+        }
+        Ok(Self {
+            root,
+            notes,
+            names,
+            relative_paths,
+            relative_stems,
+            source_paths,
+        })
+    }
+
+    fn lookup<'a>(map: &'a HashMap<String, Vec<usize>>, key: &str) -> &'a [usize] {
+        map.get(&key.to_ascii_lowercase())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn unique_ids(&self, ids: &[usize]) -> Resolution {
+        match ids {
+            [] => Resolution::Missing,
+            [id] => Resolution::Found(self.notes[*id].path.clone()),
+            _ => Resolution::Ambiguous,
+        }
+    }
+
+    fn combined_ids(keys: &[(&HashMap<String, Vec<usize>>, &str)]) -> Vec<usize> {
+        let mut ids: Vec<_> = keys
+            .iter()
+            .flat_map(|(map, key)| Self::lookup(map, key).iter().copied())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
     }
 
     fn resolve(&self, source: &Path, link: &RawLink) -> Resolution {
@@ -314,46 +382,32 @@ impl Index {
             } else {
                 format!("{local}/{key}")
             };
-            let local_matches: Vec<&Note> = self
-                .notes
-                .iter()
-                .filter(|n| {
-                    same(&format!("{}.{}", local_key, "md"), &n.relative)
-                        || same(&local_key, &n.relative)
-                        || same(&format!("{}.markdown", local_key), &n.relative)
-                        || same(&local_key, &n.relative_without_ext())
-                })
-                .collect();
+            let local_matches = Self::combined_ids(&[
+                (&self.relative_paths, &format!("{local_key}.md")),
+                (&self.relative_paths, &local_key),
+                (&self.relative_paths, &format!("{local_key}.markdown")),
+                (&self.relative_stems, &local_key),
+            ]);
             if !local_matches.is_empty() {
-                return unique(local_matches);
+                return self.unique_ids(&local_matches);
             }
-            let root_matches = self
-                .notes
-                .iter()
-                .filter(|n| same(key, &n.relative_without_ext()) || same(raw, &n.relative))
-                .collect();
-            return unique(root_matches);
+            return self.unique_ids(&Self::combined_ids(&[
+                (&self.relative_stems, key),
+                (&self.relative_paths, raw),
+            ]));
         }
 
         // Same-folder matches win; globally duplicated names are ambiguous.
-        let matches: Vec<&Note> = self
-            .notes
-            .iter()
-            .filter(|n| {
-                same(key, &n.stem)
-                    || n.title.as_deref().is_some_and(|t| same(key, t))
-                    || n.id.as_deref().is_some_and(|id| same(key, id))
-            })
-            .collect();
-        let nearby: Vec<&Note> = matches
+        let matches = Self::lookup(&self.names, key);
+        let nearby: Vec<_> = matches
             .iter()
             .copied()
-            .filter(|n| n.path.parent() == source.parent())
+            .filter(|&id| self.notes[id].path.parent() == source.parent())
             .collect();
         if !nearby.is_empty() {
-            unique(nearby)
+            self.unique_ids(&nearby)
         } else {
-            unique(matches)
+            self.unique_ids(matches)
         }
     }
 
@@ -375,19 +429,20 @@ impl Index {
             return Resolution::Missing;
         };
         let relative = clean.to_string_lossy().replace('\\', "/");
-        let found = self
-            .notes
-            .iter()
-            .filter(|n| same(&n.relative, &relative))
-            .collect();
-        unique(found)
+        self.unique_ids(Self::lookup(&self.relative_paths, &relative))
     }
 
     fn read_source(&self, source: &Path) -> io::Result<Vec<RawLink>> {
-        if !self.notes.iter().any(|n| n.path == source) || !source_file(source) {
+        if !self.source_paths.contains(source) {
             return Ok(Vec::new());
         }
-        if fs::metadata(source)?.len() > MAX_NOTE_BYTES {
+        let metadata = fs::symlink_metadata(source)?;
+        if !metadata.is_file() || source.canonicalize()? != source {
+            return Err(io::Error::other(
+                "Indexed note is no longer a regular file at its saved path",
+            ));
+        }
+        if metadata.len() > MAX_NOTE_BYTES {
             return Ok(Vec::new());
         }
         Ok(parse_links(&fs::read_to_string(source)?))
@@ -451,6 +506,48 @@ impl Index {
         Ok(result)
     }
 
+    /// Build a Markdown-only knowledge graph from the existing resolver.
+    /// The graph reflects saved files, not unsaved editor buffers.
+    pub fn graph(&self) -> io::Result<crate::graph::Graph> {
+        use crate::graph::{Graph, Node};
+
+        let mut nodes: Vec<_> = self
+            .notes
+            .iter()
+            .filter(|note| {
+                note.path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+                    })
+            })
+            .map(|note| Node {
+                path: note.path.clone(),
+                title: note.title.clone().unwrap_or_else(|| note.stem.clone()),
+                tags: note.tags.clone(),
+            })
+            .collect();
+        // Explicit tie-breaker for case-colliding paths and filesystem walk order.
+        nodes.sort_by(|a, b| a.path.cmp(&b.path));
+        let ids: HashMap<_, _> = nodes
+            .iter()
+            .enumerate()
+            .map(|(id, note)| (note.path.as_path(), id))
+            .collect();
+        let mut edges = Vec::new();
+        for (source, note) in nodes.iter().enumerate() {
+            for link in self.read_source(&note.path)? {
+                if let Resolution::Found(path) = self.resolve(&note.path, &link)
+                    && let Some(&target) = ids.get(path.as_path())
+                {
+                    edges.push((source, target));
+                }
+            }
+        }
+        Ok(Graph::new(nodes, edges))
+    }
+
     pub fn backlinks(&self, target: &Path) -> io::Result<Vec<LinkItem>> {
         let mut result = Vec::new();
         for note in &self.notes {
@@ -484,14 +581,6 @@ impl Note {
             .with_extension("")
             .to_string_lossy()
             .replace('\\', "/")
-    }
-}
-
-fn unique(matches: Vec<&Note>) -> Resolution {
-    match matches.as_slice() {
-        [] => Resolution::Missing,
-        [note] => Resolution::Found(note.path.clone()),
-        _ => Resolution::Ambiguous,
     }
 }
 
@@ -582,6 +671,33 @@ mod tests {
     }
 
     #[test]
+    fn indexed_resolver_deduplicates_aliases_and_preserves_path_precedence() {
+        let dir = setup();
+        let root = dir.path().canonicalize().unwrap();
+        fs::write(
+            root.join("Antibody/alias.markdown"),
+            "---\ntitle: Alias\nid: ALIAS\n---\n",
+        )
+        .unwrap();
+        let index = Index::build(&root).unwrap();
+        let source = root.join("welcome.md");
+        let expected = Resolution::Found(root.join("Antibody/alias.markdown"));
+        assert_eq!(index.resolve_wiki(&source, "ALIAS"), expected);
+        assert_eq!(index.resolve_wiki(&source, "antibody/alias"), expected);
+        assert_eq!(
+            index.resolve_markdown(&source, "ANTIBODY/ALIAS.MARKDOWN"),
+            expected
+        );
+        fs::write(root.join("Antibody/alias.md"), "").unwrap();
+        let index = Index::build(&root).unwrap();
+        assert_eq!(
+            index.resolve_wiki(&source, "antibody/alias"),
+            Resolution::Ambiguous
+        );
+        assert_eq!(index.resolve_wiki(&source, "alias"), Resolution::Ambiguous);
+    }
+
+    #[test]
     fn path_traversal_and_symlinks_not_indexed() {
         let dir = setup();
         let index = Index::build(dir.path()).unwrap();
@@ -619,6 +735,22 @@ mod tests {
                     .all(|n| !n.relative.ends_with("linked.md"))
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn indexed_source_rejects_replacement_symlink() {
+        let dir = setup();
+        let root = dir.path().canonicalize().unwrap();
+        let index = Index::build(&root).unwrap();
+        let source = root.join("welcome.md");
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("external.md");
+        fs::write(&target, "[[Antibody/VHH]]").unwrap();
+        fs::remove_file(&source).unwrap();
+        std::os::unix::fs::symlink(&target, &source).unwrap();
+        assert!(index.outgoing(&source).is_err());
+        assert!(index.graph().is_err());
     }
 
     #[test]
@@ -671,5 +803,44 @@ mod tests {
         index.outgoing(&path).unwrap();
         index.backlinks(&path).unwrap();
         assert_eq!(before, fs::read(&path).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+
+    #[test]
+    fn graph_reuses_resolver_and_ignores_non_note_targets() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("sub")).unwrap();
+        fs::write(
+            root.path().join("a.md"),
+            "[[b]] [[20260001|alias]] [b](b.md) [[a]] [[missing]] [[dup]] [data](data.json)\n```md\n[[isolated]]\n```\n",
+        )
+        .unwrap();
+        fs::write(
+            root.path().join("b.md"),
+            "---\nid: 20260001\ntitle: Bee\n---\n[[a]]\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("data.json"), "{}").unwrap();
+        fs::write(root.path().join("isolated.md"), "").unwrap();
+        fs::write(root.path().join("dup.md"), "").unwrap();
+        fs::write(root.path().join("sub/dup.md"), "").unwrap();
+        // Same-folder duplicate wins per existing resolver.
+        let graph = Index::build(root.path()).unwrap().graph().unwrap();
+        assert_eq!(graph.nodes().len(), 5);
+        let a = graph
+            .node_id(&root.path().join("a.md").canonicalize().unwrap())
+            .unwrap();
+        let b = graph
+            .node_id(&root.path().join("b.md").canonicalize().unwrap())
+            .unwrap();
+        assert_eq!(graph.nodes()[b].title, "Bee");
+        assert_eq!(graph.degree(a), 2);
+        assert_eq!(graph.degree(b), 1);
+        assert_eq!(graph.edges().len(), 2);
+        assert_eq!(graph.isolate_count(), 2);
     }
 }

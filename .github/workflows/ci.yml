@@ -31,6 +31,8 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Run tests
         run: cargo test --locked
+      - name: Test graph layout cache
+        run: python3 -B scripts/test-graph-cache.py
       - name: Build executable
         run: cargo build --release --locked
       - name: Build documentation

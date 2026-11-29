@@ -25,6 +25,7 @@ impl App {
             if let Some(tracker) = &mut self.statistics {
                 tracker.flush_if_due();
             }
+            self.poll_graph_selection();
             let in_insert = self.metadata.as_ref().map_or_else(
                 || {
                     self.editor
@@ -479,6 +480,67 @@ mod tests {
             1
         );
         assert_eq!(totals.values().map(|a| a.words_deleted).sum::<u64>(), 0);
+    }
+
+    #[test]
+    fn graph_command_preserves_unsaved_buffers_and_is_not_modal() {
+        let (_dir, mut app) = fixture();
+        press(&mut app, KeyCode::F(8));
+        type_text(&mut app, "knowledge graph");
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.has_active_popup());
+        assert!(app.message.contains("Knowledge graph"));
+
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('i'));
+        type_text(&mut app, "X");
+        press(&mut app, KeyCode::Esc);
+        let note = app.editor.as_ref().unwrap();
+        let before = note.state.lines.to_string();
+        let cursor = note.state.cursor;
+        let original = fs::read_to_string(&note.path).unwrap();
+        assert!(note.is_dirty());
+        type_text(&mut app, ":graph");
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.has_active_popup());
+        let note = app.editor.as_ref().unwrap();
+        assert_eq!(note.state.lines.to_string(), before);
+        assert_eq!(note.state.cursor, cursor);
+        assert_eq!(fs::read_to_string(&note.path).unwrap(), original);
+        assert!(note.is_dirty());
+    }
+
+    #[test]
+    fn graph_selection_waits_for_modal_and_preserves_dirty_note() {
+        let (dir, mut app) = fixture();
+        let target = dir.path().join("Target.md");
+        fs::write(&target, "# Target\n").unwrap();
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('i'));
+        type_text(&mut app, "unsaved");
+        press(&mut app, KeyCode::Esc);
+        let old = app.editor.as_ref().unwrap().path.clone();
+        assert!(app.editor.as_ref().unwrap().is_dirty());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.graph_selection = Some(receiver);
+        press(&mut app, KeyCode::F(8));
+        sender.send(target.clone()).unwrap();
+        app.poll_graph_selection();
+        assert_eq!(app.editor.as_ref().unwrap().path, old);
+        press(&mut app, KeyCode::Esc);
+        app.poll_graph_selection();
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            target.canonicalize().unwrap()
+        );
+        assert!(
+            app.editor
+                .notes()
+                .iter()
+                .any(|note| note.path == old && note.is_dirty())
+        );
+        assert!(app.graph_selection.is_none());
+        assert_eq!(app.history.last(), Some(&old));
     }
 
     #[test]

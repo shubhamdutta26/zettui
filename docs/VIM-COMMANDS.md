@@ -17,6 +17,8 @@ commands in `Command::from_ex` plus the parameterized width command in
 | Command | Action |
 | --- | --- |
 | `:w` | Save active note (refuses unsafe overwrite). |
+| `:graph` | Open the saved workspace knowledge graph. |
+| `:graph local` | Open the graph around the current saved Markdown note. |
 | `:link` / `:image` | Insert a Markdown hyperlink / image reference in the current note. |
 | `:chem FORMULA` | Insert inline mhchem notation in a Markdown note. |
 | `:chemblock FORMULA` | Insert a displayed chemical equation on separate lines. |

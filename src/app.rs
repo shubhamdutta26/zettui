@@ -9,6 +9,7 @@ mod dialogs;
 mod editing;
 mod events;
 mod export;
+mod graph_view;
 mod markdown_insert;
 mod metadata;
 mod navigation;
@@ -403,6 +404,7 @@ struct App {
     editor: Buffers,
     statistics: Option<zettui::writing_activity::Tracker>,
     analytics_dashboard: Option<analytics_dashboard::Dashboard>,
+    graph_selection: Option<std::sync::mpsc::Receiver<PathBuf>>,
     buffer_picker: Option<crate::buffer_switcher::BufferSwitcher>,
     buffer_prefix: Option<char>,
     show_tab_bar: bool,
@@ -481,6 +483,7 @@ impl App {
             editor: Buffers::default(),
             statistics: None,
             analytics_dashboard: None,
+            graph_selection: None,
             buffer_picker: None,
             buffer_prefix: None,
             show_tab_bar: true,

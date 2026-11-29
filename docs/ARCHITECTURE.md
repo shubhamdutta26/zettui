@@ -33,7 +33,9 @@ These modules share `App` privately rather than passing large collections of sta
 | `fuzzy`, `heading_search` | Dependency-free fuzzy ranking and current-document heading picker snapshot |
 | `outline` | Top-level ATX headings, parent indices, section boundaries and cursor lookup |
 | `focus`, `layout` | Writing modes, dimming and pane geometry |
-| `search`, `links` | Vault search and note relationships |
+| `search`, `links` | Vault search and indexed note relationships |
+| `graph`, `app/graph_view`, `graph/web` | Read-only graph model, snapshot transport, local GTK/WebKit canvas and layout cache |
+| `note_tags` | Shared lightweight YAML tag extraction |
 | `bibliography`, `snippets` | Read-only reference and template loading |
 | `file_ops` | Filesystem operations |
 | `buffers`, `buffer_switcher` | Open-note lifecycle, active/alternate buffer and fuzzy buffer picker |
@@ -41,6 +43,23 @@ These modules share `App` privately rather than passing large collections of sta
 | `statistics`, `statistics/transfer`, `statistics/zettlr` | Local statistics, snapshot exchange and legacy import |
 | `writing_activity`, `analytics` | Edit tracking, pending deltas, summaries, streaks and goals |
 | `statistics_cli` | Standalone export/import/device ID/Zettlr migration commands |
+
+## Knowledge graph
+
+`links::Index` is built from disk and uses case-folded lookup maps for the
+existing resolver. `Graph` holds sorted Markdown nodes, unique undirected
+edges, adjacency and connected components. `app/graph_view.rs` serializes
+an escaped JSON snapshot into bundled HTML and launches the system Python
+companion without a shell. The ephemeral WebKit view has no external resources;
+canvas rendering and local traversal preserve snapshot node IDs. Only a numeric
+selection ID crosses back to Rust; the main event loop rechecks the path and
+activates it using the existing buffer lifecycle after active modals close.
+
+The optional Python cache validates coordinate count, bounds and topology
+fingerprint; writes use a private temporary file and atomic replacement. Replay
+interpolates display coordinates only, restores them on interruption and does
+not overwrite the cache. Indexing and the launcher handshake remain synchronous;
+rendering and subsequent interaction occur outside the terminal event loop.
 
 ## Invariants
 

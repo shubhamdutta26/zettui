@@ -16,7 +16,6 @@ mod focus;
 mod fuzzy;
 mod heading_search;
 mod layout;
-mod links;
 mod markdown;
 mod outline;
 mod search;
@@ -25,6 +24,8 @@ mod snippets;
 mod statistics_cli;
 mod system_theme;
 mod theme;
+
+use zettui::links;
 
 fn main() -> std::io::Result<()> {
     if statistics_cli::run()? {

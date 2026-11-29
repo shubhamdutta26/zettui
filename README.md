@@ -2,6 +2,20 @@
 
 A local-first, Vim-style terminal notes manager written in Rust. Browse and edit Markdown and other UTF-8 text files, connect notes with wiki links, insert Zotero citations, use reusable snippets, and search across your notes. Your files stay on disk.
 
+## Interactive knowledge graph (v0.8.3)
+
+Open `:graph` (or **Knowledge graph** in F8) for an interactive, theme-aware
+map of saved Markdown notes. Use `:graph local` to explore one to five hops
+around the current note. Filter by folder, YAML tag, component or isolates;
+search, zoom, pan, drag nodes and open a note back in Zettui. Elastic layout
+animations, a Motion toggle and an optional coordinate cache keep exploration
+responsive. The separate local GTK/WebKit window needs an optional system
+runtime; regular terminal use needs no new dependencies.
+
+Ubuntu/Pop!_OS: `sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1`.
+Arch/Omarchy: `sudo pacman -S python python-gobject gtk3 webkit2gtk-4.1`.
+See [Knowledge graph](docs/KNOWLEDGE-GRAPH.md) for controls and limitations.
+
 ## Command and editing enhancements (v0.8.2)
 
 Press `:` in Normal mode for a floating Ex command window; F8 remains the
@@ -13,11 +27,10 @@ See the [user guide](docs/USER-GUIDE.md) and [keyboard shortcuts](docs/KEYBINDIN
 
 ## Installation
 
-Zettui **v0.8.2 — Command & Editing Enhancements** adds a compact floating
-Ex command window, Markdown link and image insertion, chemical notation,
-Lorem ipsum generation and fenced code blocks. It retains the v0.8.1 theme
-refinements and v0.8.0 Research Toolkit. See the [changelog](CHANGELOG.md)
-and [release checklist](docs/RELEASE-CHECKLIST-0.8.2.md). COSMIC and physical
+Zettui **v0.8.3 — Interactive Knowledge Graph** adds a standalone graph viewer
+and retains the earlier editing enhancements, theme refinements and Research
+Toolkit. See the [changelog](CHANGELOG.md) and
+[release checklist](docs/RELEASE-CHECKLIST-0.8.3.md). COSMIC and physical
 multi-computer statistics checks remain unverified unless retested.
 
 Download Linux releases from [GitHub Releases](https://github.com/shubhamdutta26/zettui/releases) (portable x86-64 archive, `.deb` for Debian/Ubuntu, `.rpm` for Fedora, or `PKGBUILD` for Arch/Omarchy), or build from source with a compatible Rust toolchain:
@@ -137,6 +150,7 @@ See [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md) for the full command re
 ## Documentation
 
 - [User guide](docs/USER-GUIDE.md)
+- [Knowledge graph](docs/KNOWLEDGE-GRAPH.md)
 - [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Keyboard shortcuts and writing modes](docs/KEYBINDINGS.md)

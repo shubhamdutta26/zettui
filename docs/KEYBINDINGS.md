@@ -24,6 +24,7 @@ See [Vim-style commands](VIM-COMMANDS.md) for the Ex reference, inherited editor
 | Editor | `u`, `Ctrl+R`, `v` | Undo, redo, Visual mode |
 | Editor / Outline | `Ctrl+S` | Save active note |
 | Editor (Normal) | `:` | Open floating Ex command window |
+| Editor (Normal) | `:graph` / `:graph local` | Open global / local knowledge graph (also in F8) |
 | Editor (Normal) | `:w`, `:wq`, `:q`, `:q!` | Save; save and close; close; discard and close |
 | Editor (Normal / Insert, Markdown) | `Ctrl+K` / `Alt+I` | Insert Markdown link / image reference |
 | Editor (Normal, Markdown) | `:link` / `:image` | Open link / image form |

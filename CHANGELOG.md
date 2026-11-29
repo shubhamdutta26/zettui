@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.3 — Interactive Knowledge Graph
+
+### Added
+
+- Global and local saved-note graphs via `:graph`, `:graph local` and F8.
+- Theme-aware standalone GTK/WebKit canvas with search, zoom, pan, node dragging, component and isolate controls, and navigation back to the editor without discarding dirty buffers.
+- Local graph traversal (one to five hops), recentering, folder and YAML tag filters.
+- Elastic layout entrance and replay, eased viewport movement, filter fades and a reduced-motion-aware Motion toggle.
+- Optional topology-keyed layout cache, with automatic invalidation and no stored note text or raw paths.
+
+### Improved
+
+- Indexed link resolution, cooperative force layout, batched rendering and simplified markers for large graphs.
+- Revalidate indexed source paths before reading, and test actual HTML payload escaping, cache corruption and topology changes.
+- Document optional graphical runtime requirements, controls and release checks.
+
+### Compatibility
+
+- No new Rust dependencies or required configuration changes. Python 3, GTK 3 and WebKitGTK 4.1 with system GI bindings are optional for graph use only.
+- Graphs reflect saved files, not live editor contents. Existing link resolution semantics and Markdown storage are preserved.
+- See the [v0.8.3 release checklist](docs/RELEASE-CHECKLIST-0.8.3.md) for validation requirements.
+
 ## 0.8.2 — Command & Editing Enhancements
 
 ### Added

@@ -44,6 +44,7 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
+          python3 -B scripts/test-graph-cache.py
 
       - name: Build portable Linux binary
         run: |
