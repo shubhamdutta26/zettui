@@ -107,7 +107,7 @@ The IDs must differ. Keep each computer's live statistics file and lock local; n
 
 ### Enable native synchronization
 
-Native synchronization is optional and disabled by default. Create an existing shared snapshot directory (or follow the Git and Stow setup below instead):
+Native synchronization is optional and disabled by default. Create a shared snapshot directory (or follow the Git and Stow setup below instead):
 
 ```bash
 mkdir -p ~/.local/share/zettui-sync
@@ -229,15 +229,121 @@ git push
 
 If there is nothing to commit, skip the commit. Avoid staging or committing unrelated dotfiles changes unintentionally. If a push is rejected because another computer pushed first, pull/rebase your committed changes, resolve any unrelated Git conflicts, run `zettui --stats-sync` again, commit any updated snapshot and retry the push. Never force-push or manually merge conflicting counters. With separate device IDs and one writer per snapshot file, ordinary statistics updates from different devices should not conflict.
 
+### Set up Syncthing (automatic file transfer)
+
+Syncthing is an alternative to GitHub and GNU Stow. It transfers snapshot files automatically between trusted devices. Zettui still handles merging, duplicate prevention and local device identities. No Git repository, Stow package or external synchronization script is required.
+
+**1. Install and start Syncthing on both computers.**
+
+Ubuntu / Pop!_OS / Debian:
+
+```bash
+sudo apt install syncthing
+```
+
+Arch Linux / Omarchy:
+
+```bash
+sudo pacman -S syncthing
+```
+
+On Linux systems with the packaged systemd user service, enable it at login:
+
+```bash
+systemctl --user enable --now syncthing.service
+systemctl --user status syncthing.service
+```
+
+If the service is unavailable, follow the [Syncthing autostart guide](https://docs.syncthing.net/users/autostart) for your installation. Open the local web interface at <http://localhost:8384> on each computer.
+
+**2. Connect the computers.**
+
+In the Syncthing web interface, use **Actions → Show ID** to find each computer's Syncthing device ID. Use **Add Remote Device** on both computers to register the other computer's ID and save the settings. Wait until the devices are connected. Syncthing device IDs are separate from Zettui's own device IDs.
+
+**3. Create and share the snapshot folder.**
+
+Close Zettui and back up the live statistics on each computer as described in the Git and Stow setup above. Create a dedicated snapshot directory on both computers:
+
+```bash
+mkdir -p ~/.local/share/zettui-sync
+```
+
+If switching from Git and Stow, use a separate ordinary directory for Syncthing instead of the existing Stowed link, and update the Zettui configuration accordingly. Avoid running both transports on the same directory.
+
+On the first computer, select **Add Folder** in Syncthing and configure:
+
+| Setting | Value |
+| --- | --- |
+| Folder Label | Zettui Statistics |
+| Folder ID | `zettui-stats` |
+| Folder Path | `~/.local/share/zettui-sync` (or the chosen absolute path) |
+| Folder Type | Send & Receive |
+| Watch for Changes | Enabled |
+
+In the **Sharing** tab, select the second computer and save. Accept the shared-folder invitation on the second computer, using the same folder ID and the chosen local snapshot path. Ensure both folders use Send & Receive. The local paths do not have to be identical if each Zettui installation points to its corresponding folder.
+
+**4. Enable native synchronization on both computers.**
+
+Add or update the following in `~/.config/zettui/config.toml` (or the equivalent XDG configuration path):
+
+```toml
+[statistics.sync]
+enabled = true
+directory = "~/.local/share/zettui-sync"
+import_on_startup = true
+export_on_exit = true
+```
+
+Use a Zettui build that includes native synchronization. With Zettui closed, run on each computer:
+
+```bash
+zettui --check-config
+zettui --stats-device-id
+zettui --stats-sync
+```
+
+Check that the two Zettui device IDs differ. After both devices have published their snapshots, allow Syncthing to transfer the files and report that the shared folder is up to date. Check that both device-named JSON files exist locally:
+
+```bash
+ls -lh ~/.local/share/zettui-sync/*.json
+```
+
+Run `zettui --stats-sync` again on both computers, then open Writing Analytics (`F10`). Once both have imported the latest writing history, their totals should agree. Repeat with additional computers as needed.
+
+**5. Everyday workflow.**
+
+Leave Syncthing running. Open Zettui to import available snapshots, write notes, then exit normally to publish your updated snapshot. Syncthing transfers the files when peers are reachable. If a snapshot arrives while Zettui is open, use `:stats-sync` (or the F8 command palette) to merge it and publish the current history. Refresh an open dashboard with `r`.
+
+Syncthing transfers files, not live dashboard state. Offline writing continues locally, but combined totals may temporarily differ until the devices exchange files and Zettui imports them. Enable Syncthing's optional file versioning if desired, and retain independent backups.
+
+**Important:** Never share the live `statistics.json` or the entire Zettui state directory. Each device must write only its own snapshot. If Syncthing creates a `sync-conflict` copy, preserve it and the original files, pause synchronization and investigate before attempting recovery. The native directory scan only imports correctly named device snapshots; conflict copies are not automatically merged.
+
+See the official [Syncthing getting started guide](https://docs.syncthing.net/intro/getting-started) for additional device and folder setup instructions.
+
+### Choose a synchronization method
+
+| Feature | GitHub + Stow | Syncthing |
+| --- | --- | --- |
+| Snapshot transfer | Manual Git pull/push | Automatic while peers are reachable |
+| Zettui import and export | Automatic when enabled | Automatic when enabled |
+| Duplicate-safe statistics merge | Yes | Yes |
+| Version history | Git commits | Optional file versioning |
+| Central hosting service required | GitHub (in this example) | No |
+| Offline writing | Yes | Yes |
+| Transfer after reconnecting | Manual Git operations | Automatic when Syncthing can connect |
+| External script required | No | No |
+
+Choose GitHub and Stow if you already manage dotfiles through Git and prefer explicit version history. Choose Syncthing for automatic file transfer without Git commands. Both methods use the same Zettui synchronization engine; neither requires changes to Zettui's source code.
+
 ### Troubleshooting
 
 - **Unknown `--stats-sync` command:** install a build that includes the native synchronization feature. The version string alone may not distinguish it from an older v0.8.4 build.
 - **Directory does not exist:** create the configured directory or restore the Stow link. Run `zettui --check-config` to check configuration.
-- **Totals are stale:** pull the remote snapshots, close the editor and run `zettui --stats-sync`, then reopen the dashboard or refresh with `r`.
+- **Totals are stale:** pull the remote snapshots (Git) or check that Syncthing has finished transferring them, close the editor and run `zettui --stats-sync`, then reopen the dashboard or refresh with `r`.
 - **Invalid snapshot or conflicting counters:** preserve local backups and the shared files; inspect the reported error rather than deleting history. Device-named symlinks, malformed snapshots and ID/filename mismatches are rejected.
 - **Same device ID on two computers:** stop syncing and back up both live files. Do not overwrite either history to try to fix the identity collision.
 
-The original implementation includes integration tests using isolated state directories; physical multi-computer testing has not been verified here. Test on two devices and keep backups before relying on synchronization for important writing history.
+The original implementation includes integration tests using isolated state directories; physical multi-computer testing, including Syncthing transfer, has not been verified here. Test on two devices and keep backups before relying on synchronization for important writing history.
 
 ## 8. Manual transfer and Zettlr migration
 
