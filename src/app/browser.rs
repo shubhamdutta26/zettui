@@ -19,9 +19,25 @@ fn directory_entries(directory: &Path, show_hidden_folders: bool) -> io::Result<
             if kind.is_dir() && !show_hidden_folders && name.starts_with('.') {
                 return None;
             }
+            let path = item.path();
+            let name = if kind.is_file() && crate::markdown::is_markdown(&path) {
+                // Bound reads to the same size accepted by the editor.
+                use std::io::Read;
+                let mut text = String::new();
+                if fs::File::open(&path)
+                    .and_then(|file| file.take(256_000).read_to_string(&mut text))
+                    .is_ok()
+                {
+                    crate::markdown::display_title(&path, &text)
+                } else {
+                    name
+                }
+            } else {
+                name
+            };
             Some(Entry {
                 name,
-                path: item.path(),
+                path,
                 is_dir: kind.is_dir(),
             })
         })
@@ -111,11 +127,21 @@ impl App {
                     "hidden"
                 };
                 self.message = format!("Hidden folders {state}.");
+                self.checkpoint_browser();
             }
             Err(error) => {
                 self.show_hidden_folders = previous;
                 self.message = format!("Cannot change hidden-folder visibility: {error}");
             }
+        }
+    }
+
+    fn checkpoint_browser(&mut self) {
+        if self.statistics.is_some()
+            && !self.editor.any_dirty()
+            && let Err(error) = self.persist_session()
+        {
+            self.message = format!("Session not saved: {error}");
         }
     }
 
@@ -185,8 +211,12 @@ impl App {
         };
         let path = entry.path.clone();
         if entry.is_dir {
-            self.current_dir = path;
-            self.refresh()?;
+            let previous = std::mem::replace(&mut self.current_dir, path);
+            if let Err(error) = self.refresh() {
+                self.current_dir = previous;
+                return Err(error);
+            }
+            self.checkpoint_browser();
         } else {
             match self.editor.open(&path) {
                 Ok(changed) => {
@@ -207,9 +237,33 @@ impl App {
         {
             let child = self.current_dir.clone();
             self.current_dir = parent.to_path_buf();
-            self.refresh()?;
+            if let Err(error) = self.refresh() {
+                self.current_dir = child;
+                return Err(error);
+            }
             self.select_path(&child);
+            self.checkpoint_browser();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn directory_labels_use_titles_but_keep_real_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("20261130.md");
+        fs::write(&path, "---\ntitle: Research notes\n---\n").unwrap();
+        fs::write(dir.path().join("plain.md"), "# Plain").unwrap();
+        let entries = directory_entries(dir.path(), false).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.name == "Research notes" && e.path == path)
+        );
+        assert!(entries.iter().any(|e| e.name == "plain.md"));
     }
 }

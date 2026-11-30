@@ -140,6 +140,7 @@ pub struct MarkdownSettings {
     pub highlight_code_blocks: bool,
     pub highlight_frontmatter: bool,
     pub dim_delimiters: bool,
+    pub conceal_delimiters: bool,
     pub heading_colors: HeadingColors,
     pub code_colors: CodeColors,
     pub yaml_colors: YamlColors,
@@ -152,6 +153,7 @@ impl Default for MarkdownSettings {
             highlight_code_blocks: true,
             highlight_frontmatter: true,
             dim_delimiters: true,
+            conceal_delimiters: true,
             heading_colors: HeadingColors::default(),
             code_colors: CodeColors::default(),
             yaml_colors: YamlColors::default(),
@@ -166,6 +168,49 @@ pub fn is_markdown(path: &Path) -> bool {
             .iter()
             .any(|e| s.eq_ignore_ascii_case(e))
     })
+}
+
+/// Display a simple, top-level YAML title without changing the actual path.
+pub(crate) fn display_title(path: &Path, text: &str) -> String {
+    if is_markdown(path) {
+        let mut lines = text.trim_start_matches('\u{feff}').lines();
+        if lines.next().is_some_and(|line| line.trim() == "---") {
+            let mut title = None;
+            for line in lines {
+                if matches!(line.trim(), "---" | "...") && !line.starts_with(char::is_whitespace) {
+                    if let Some(title) = title {
+                        return title;
+                    }
+                    break;
+                }
+                if let Some(value) = line.strip_prefix("title:") {
+                    let value = value.trim();
+                    let value = if value.starts_with(['\'', '"']) {
+                        let quote = value.chars().next().unwrap();
+                        value
+                            .strip_prefix(quote)
+                            .and_then(|rest| rest.strip_suffix(quote))
+                    } else {
+                        Some(value.split(" #").next().unwrap_or("").trim())
+                    };
+                    title = value
+                        .filter(|v| {
+                            !v.trim().is_empty()
+                                && !v.starts_with(['|', '>', '[', '{', '&', '*', '!', '~', '#'])
+                                && !matches!(
+                                    v.to_ascii_lowercase().as_str(),
+                                    "null" | "true" | "false"
+                                )
+                        })
+                        .map(str::to_owned);
+                }
+            }
+        }
+    }
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn starts(c: &[char], i: usize, s: &str) -> bool {
@@ -318,6 +363,11 @@ fn line_styles(
     }
     let colors = &settings.syntax_colors;
     let delimiter = delimiter_style(t, settings.dim_delimiters, colors.delimiter);
+    let concealed = if settings.conceal_delimiters {
+        delimiter.add_modifier(Modifier::HIDDEN)
+    } else {
+        delimiter
+    };
     let yaml_delimiter =
         delimiter_style(t, settings.dim_delimiters, settings.yaml_colors.delimiter);
     let code_delimiter =
@@ -495,7 +545,7 @@ fn line_styles(
         if c[i] == '`' {
             let len = c[i..].iter().take_while(|&&x| x == '`').count();
             let delim = "`".repeat(len);
-            if let Some(end) = paired(&c, &mut s, i, &delim, &delim, inline_code, delimiter) {
+            if let Some(end) = paired(&c, &mut s, i, &delim, &delim, inline_code, concealed) {
                 i = end;
                 continue;
             }
@@ -534,8 +584,8 @@ fn line_styles(
                         }
                         *style = style.add_modifier(modifier);
                     }
-                    paint(&mut s, begin, begin + width, delimiter);
-                    paint(&mut s, close, close + width, delimiter);
+                    paint(&mut s, begin, begin + width, concealed);
+                    paint(&mut s, close, close + width, concealed);
                     used += width;
                 }
             }
@@ -600,7 +650,8 @@ fn line_styles(
             {
                 continue;
             }
-            if let Some(end) = paired(&c, &mut s, i, a, b, style, delimiter) {
+            let markers = if a == "==" { concealed } else { delimiter };
+            if let Some(end) = paired(&c, &mut s, i, a, b, style, markers) {
                 i = end;
                 matched = true;
                 break;
@@ -695,6 +746,7 @@ pub fn preview(text: &str, t: Theme, settings: &MarkdownSettings) -> Vec<Line<'s
             let (c, s) = line_styles(line.trim_end_matches('\r'), row, &mut ctx, t, settings);
             Line::from(
                 runs(&s)
+                    .filter(|(_, _, style)| !style.add_modifier.contains(Modifier::HIDDEN))
                     .map(|(a, b, style)| Span::styled(c[a..b].iter().collect::<String>(), style))
                     .collect::<Vec<_>>(),
             )
@@ -760,11 +812,22 @@ impl HighlightCache {
         self.entry.as_ref().map_or(0, |entry| entry.words)
     }
 
+    #[cfg(test)]
     pub fn highlights(
         &self,
         search: &[(Index2, Index2)],
         active: usize,
         focus: Option<(std::ops::Range<usize>, f32)>,
+    ) -> Vec<Highlight> {
+        self.highlights_for_row(search, active, focus, None)
+    }
+
+    pub fn highlights_for_row(
+        &self,
+        search: &[(Index2, Index2)],
+        active: usize,
+        focus: Option<(std::ops::Range<usize>, f32)>,
+        reveal_row: Option<usize>,
     ) -> Vec<Highlight> {
         let Some(entry) = &self.entry else {
             return Vec::new();
@@ -775,6 +838,11 @@ impl HighlightCache {
         for (row, base) in entry.lines.iter().enumerate() {
             // Overlay edits must never mutate cached lexical styles.
             let mut s = base.clone();
+            if reveal_row.is_none() || reveal_row == Some(row) {
+                for style in &mut s {
+                    style.add_modifier.remove(Modifier::HIDDEN);
+                }
+            }
             if let Some((range, strength)) = &focus
                 && !range.contains(&row)
             {
@@ -835,6 +903,55 @@ fn editor_highlights(
 mod tests {
     use super::*;
     #[test]
+    fn yaml_title_falls_back_without_valid_frontmatter() {
+        let path = Path::new("20261130.md");
+        assert_eq!(
+            display_title(path, "---\ntitle: Research notes\n---\n# Text"),
+            "Research notes"
+        );
+        assert_eq!(
+            display_title(path, "---\ntitle: \"Quoted title\"\n---"),
+            "Quoted title"
+        );
+        for text in [
+            "title: not frontmatter",
+            "---\ntitle: missing closing fence",
+            "---\ntitle: null\n---",
+            "---\ntitle: []\n---",
+            "---\n  title: nested\n---",
+        ] {
+            assert_eq!(display_title(path, text), "20261130.md");
+        }
+    }
+
+    #[test]
+    fn inline_conceal_preserves_source_positions_and_literal_markers() {
+        let t = Theme::named("dark").unwrap();
+        let settings = MarkdownSettings::default();
+        let text = "**bold** *italic* ~~strike~~ `code` ==mark== foo_bar \\*literal*";
+        let (chars, styles) = line_styles(text, 0, &mut Context::default(), t, &settings);
+        assert_eq!(chars.iter().collect::<String>(), text);
+        assert!(styles[0].add_modifier.contains(Modifier::HIDDEN));
+        assert!(styles[2].add_modifier.contains(Modifier::BOLD));
+        let visible: String = preview(text, t, &settings)[0]
+            .spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert_eq!(visible, "bold italic strike code mark foo_bar \\*literal*");
+        let disabled = MarkdownSettings {
+            conceal_delimiters: false,
+            ..settings
+        };
+        let visible: String = preview(text, t, &disabled)[0]
+            .spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert_eq!(visible, text);
+    }
+
+    #[test]
     fn cache_invalidates_and_overlays_do_not_modify_base() {
         let mut cache = HighlightCache::default();
         let dark = Theme::named("dark").unwrap();
@@ -880,7 +997,7 @@ mod tests {
         }
     }
     #[test]
-    fn source_preserved() {
+    fn preview_conceals_only_matched_inline_markers() {
         let t = Theme::named("dark").unwrap();
         let text = "# β heading\n**bold** and `x`\n```r\n# comment\n```\n";
         let reconstructed = preview(text, t, &MarkdownSettings::default())
@@ -893,7 +1010,10 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        assert_eq!(reconstructed, text);
+        assert_eq!(
+            reconstructed,
+            "# β heading\nbold and x\n```r\n# comment\n```\n"
+        );
     }
     #[test]
     fn unicode_offsets_and_fences() {

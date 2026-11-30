@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased — Shared-directory writing statistics
+## Unreleased — Statistics Sync and Editor/Browser Fixes
 
+- Conceal matched inline Markdown markers in previews and inactive editor lines, with source visible on the active line.
+- Show simple YAML note titles in browser labels and tabs without renaming files.
+- Checkpoint clean browser navigation and save sessions before optional statistics shutdown work.
 - Optional startup import, clean-exit merge/publication, `--stats-sync`, and `:stats-sync` / F8.
 - One atomically replaced snapshot per device, with duplicate-safe merging and unchanged snapshots left untouched.
 - Git/Stow and other file transports remain external; no network dependency or JSON schema change.

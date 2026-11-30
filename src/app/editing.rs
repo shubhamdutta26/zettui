@@ -14,6 +14,7 @@ impl App {
         };
         match note.save() {
             Ok(true) => {
+                let _ = self.refresh();
                 self.message = "Saved successfully.".to_owned();
                 true
             }

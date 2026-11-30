@@ -356,7 +356,7 @@ impl App {
             .prepare(&text, theme, true, &self.markdown_settings);
         editor
             .state
-            .set_highlights(editor.cache.highlights(&[], 0, None));
+            .set_highlights(editor.cache.highlights_for_row(&[], 0, None, None));
         let cursor_style = if editor.state.mode == EditorMode::Insert || editor.command.is_some() {
             theme.base_style()
         } else {

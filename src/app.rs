@@ -275,7 +275,13 @@ impl FindDialog {
         self.matches = entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| entry.name.to_lowercase().contains(&query))
+            .filter(|(_, entry)| {
+                entry.name.to_lowercase().contains(&query)
+                    || entry
+                        .path
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().to_lowercase().contains(&query))
+            })
             .map(|(index, _)| index)
             .collect();
         self.selected = 0;
@@ -613,6 +619,12 @@ pub(crate) fn start() -> io::Result<()> {
         app.message = format!("Statistics startup sync failed: {error}");
     }
     let result = ratatui::run(|terminal| app.run(terminal));
+    // Persist before optional statistics work, even if terminal cleanup failed.
+    if !app.editor.any_dirty()
+        && let Err(error) = app.persist_session()
+    {
+        eprintln!("Session not saved: {error}");
+    }
     // Attempt a final flush even if the terminal loop returned an I/O error.
     let flush_result = app
         .statistics
@@ -628,10 +640,6 @@ pub(crate) fn start() -> io::Result<()> {
         eprintln!("Statistics exit sync failed (local statistics retained): {error}");
     }
     result?;
-    // Report failures after leaving the alternate screen. Note saves remain intact.
-    if let Err(error) = app.persist_session() {
-        eprintln!("Session not saved: {error}");
-    }
     Ok(())
 }
 

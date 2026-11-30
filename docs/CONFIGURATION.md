@@ -47,6 +47,7 @@ syntax_highlighting = true
 highlight_code_blocks = true
 highlight_frontmatter = true
 dim_delimiters = true
+conceal_delimiters = true # Hide matched inline markers outside the active editor line.
 
 [markdown.heading_colors]
 # h1 = "#CBA6F7" # Optional; inherits adaptive color if omitted.
@@ -90,6 +91,7 @@ All keys are optional. Restart Zettui after changing the file. Session commands 
 | `markdown` | `highlight_code_blocks` | `true`; fenced code and its markers |
 | `markdown` | `highlight_frontmatter` | `true`; YAML frontmatter |
 | `markdown` | `dim_delimiters` | `true`; mute formatting delimiters, fence and table markers; heading markers retain heading color |
+| `markdown` | `conceal_delimiters` | `true`; conceal matched inline emphasis, strike, highlight and code markers; active editor line and Visual mode show source |
 | `markdown.heading_colors` | `h1`, `h2`, `h3`, `h4`, `h5`, `h6` | Unset; each uses adaptive light/dark color; optional quoted `#RRGGBB` overrides |
 | `markdown.syntax_colors` | See [syntax color overrides](#syntax-color-overrides) | Unset; inherit theme colors |
 | `markdown.yaml_colors` | See [syntax color overrides](#syntax-color-overrides) | Unset; inherit theme colors |

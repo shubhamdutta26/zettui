@@ -50,7 +50,7 @@ impl App {
 
     pub(super) fn save_all_buffers(&mut self) {
         let (saved, failures) = self.editor.save_all();
-        self.update_preview();
+        let _ = self.refresh();
         self.message = if failures.is_empty() {
             format!("Saved {saved} modified buffer(s).")
         } else {

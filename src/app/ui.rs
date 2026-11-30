@@ -224,8 +224,12 @@ impl App {
                 let title = self
                     .editor
                     .as_ref()
-                    .and_then(|n| n.path.file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
+                    .map(|n| {
+                        display_component(&markdown::display_title(
+                            &n.path,
+                            &n.state.lines.to_string(),
+                        ))
+                    })
                     .unwrap_or_default();
                 frame.render_widget(
                     Paragraph::new(title)
@@ -251,7 +255,7 @@ impl App {
                     };
                     ListItem::new(Line::from(vec![
                         Span::styled(prefix.to_owned(), Style::default().fg(color)),
-                        Span::styled(entry.name.clone(), Style::default().fg(color)),
+                        Span::styled(display_component(&entry.name), Style::default().fg(color)),
                     ]))
                 })
                 .collect();
@@ -298,13 +302,8 @@ impl App {
         }
         let popup_active = self.has_active_popup();
         let (mode, location, help, stats, dirty_state) = if let Some(note) = self.editor.as_mut() {
-            let filename = note
-                .path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("note")
-                .to_owned();
             let source = note.state.lines.to_string();
+            let filename = display_component(&markdown::display_title(&note.path, &source));
             if panes[2].width > 0 && panes[2].height > 0 {
                 let is_markdown = markdown::is_markdown(&note.path);
                 let headings = if is_markdown {
@@ -411,11 +410,13 @@ impl App {
                 markdown::is_markdown(&note.path),
                 &self.markdown_settings,
             );
-            note.state.set_highlights(self.highlight_cache.highlights(
-                &self.note_search.painted,
-                self.note_search.active,
-                focus_range,
-            ));
+            note.state
+                .set_highlights(self.highlight_cache.highlights_for_row(
+                    &self.note_search.painted,
+                    self.note_search.active,
+                    focus_range,
+                    (note.state.mode != EditorMode::Visual).then_some(note.state.cursor.row),
+                ));
             self.editor_mouse_area = inner;
             frame.render_widget(
                 EditorView::new(&mut note.state)
@@ -796,27 +797,31 @@ impl App {
         let Some(active) = self.editor.active_index() else {
             return;
         };
+        let names: Vec<_> = self
+            .editor
+            .notes()
+            .iter()
+            .map(|note| markdown::display_title(&note.path, &note.state.lines.to_string()))
+            .collect();
         let labels: Vec<_> = self
             .editor
             .notes()
             .iter()
             .enumerate()
             .map(|(i, note)| {
-                let name = note.path.file_name().unwrap_or_default();
-                let duplicate = self
-                    .editor
-                    .notes()
-                    .iter()
-                    .filter(|n| n.path.file_name() == Some(name))
-                    .count()
-                    > 1;
+                let name = &names[i];
+                let duplicate = names.iter().filter(|n| *n == name).count() > 1;
                 let label = if duplicate {
-                    note.path
-                        .strip_prefix(&self.root)
-                        .unwrap_or(&note.path)
-                        .to_string_lossy()
+                    format!(
+                        "{} ({})",
+                        name,
+                        note.path
+                            .strip_prefix(&self.root)
+                            .unwrap_or(&note.path)
+                            .to_string_lossy()
+                    )
                 } else {
-                    name.to_string_lossy()
+                    name.clone()
                 };
                 format!(
                     " {} {}{} ",

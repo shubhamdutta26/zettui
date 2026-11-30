@@ -1048,7 +1048,7 @@ impl App {
                     ("  ", theme.foreground)
                 };
                 ListItem::new(Line::styled(
-                    format!("{prefix}{}", entry.name),
+                    format!("{prefix}{}", display_component(&entry.name)),
                     Style::default().fg(color),
                 ))
             })

@@ -62,6 +62,7 @@ syntax_highlighting = true # Master switch for editor and preview.
 highlight_code_blocks = true # Fenced code, including fence markers; not inline code.
 highlight_frontmatter = true # YAML frontmatter only.
 dim_delimiters = true # Mute inline formatting, links, fences and table separators.
+conceal_delimiters = true # Hide matched inline markers outside the active editor line.
 # Heading markers always use their heading color. Search/focus remain independent.
 
 [markdown.heading_colors]

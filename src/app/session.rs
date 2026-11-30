@@ -279,6 +279,25 @@ mod tests {
     }
 
     #[test]
+    fn browser_navigation_round_trips_without_open_buffers() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let folder = root.join("Research");
+        fs::create_dir(&folder).unwrap();
+        let mut first = app(root.clone());
+        first.select_path(&folder);
+        first.enter().unwrap();
+        let path = root.join("session.json");
+        first.capture_session().save(&path).unwrap();
+        let mut second = app(root.clone());
+        second.apply_session(Session::load(&path, &root).unwrap().unwrap());
+        assert_eq!(second.current_dir, folder);
+        assert!(second.editor.is_none());
+        second.go_back().unwrap();
+        assert_eq!(second.current_dir, root);
+    }
+
+    #[test]
     fn restores_order_active_cursor_selection_and_layout() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
