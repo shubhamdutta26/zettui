@@ -78,6 +78,19 @@ impl Tracker {
         self.warning.as_deref()
     }
 
+    /// Flush pending edits before reading or publishing shared snapshots.
+    pub fn sync_directory(
+        &mut self,
+        directory: &std::path::Path,
+        publish: bool,
+    ) -> io::Result<crate::statistics::SyncSummary> {
+        self.flush()?;
+        self.store
+            .as_ref()
+            .ok_or_else(|| io::Error::other("No absolute XDG_STATE_HOME or HOME"))?
+            .sync_directory(directory, publish)
+    }
+
     /// Called from the event loop even when idle. Failed attempts are throttled
     /// too, so an unavailable state directory does not cause a busy loop.
     pub fn flush_if_due(&mut self) {

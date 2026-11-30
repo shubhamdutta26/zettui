@@ -20,6 +20,7 @@ pub(crate) struct StartupOptions {
     pub(crate) snippets_dir: PathBuf,
     pub(crate) writing: focus::Writing,
     pub(crate) writing_goals: zettui::analytics::Goals,
+    pub(crate) statistics_sync: crate::config::StatisticsSyncSettings,
     pub(crate) markdown_settings: markdown::MarkdownSettings,
     pub(crate) export_settings: crate::document_export::Settings,
     pub(crate) session_settings: crate::session::Settings,
@@ -122,7 +123,8 @@ fn print_help() {
          zettui --stats-export FILE\n\
          zettui --stats-import FILE\n\
          zettui --stats-import-zettlr FILE SOURCE\n\
-         zettui --stats-device-id\n\n\
+         zettui --stats-device-id\n\
+         zettui --stats-sync\n\n\
          Use -- before a dash-leading NOTES_DIR.\n\
          Themes: {} (aliases: catppuccin, paper)\n\
          Config: $XDG_CONFIG_HOME/zettui/config.toml or ~/.config/zettui/config.toml",
@@ -204,6 +206,7 @@ pub(crate) fn arguments() -> io::Result<StartupOptions> {
             leader: false,
         },
         writing_goals: config.writing_goals,
+        statistics_sync: config.statistics.sync,
         markdown_settings: config.markdown,
         export_settings: config.export,
         session_settings: config.session,

@@ -5,6 +5,17 @@ use crate::{commands::Command, search::SearchMode};
 use std::io;
 
 impl App {
+    pub(super) fn sync_statistics(
+        &mut self,
+        publish: bool,
+    ) -> io::Result<zettui::statistics::SyncSummary> {
+        let directory = self.statistics_sync.directory()?;
+        self.statistics
+            .as_mut()
+            .ok_or_else(|| io::Error::other("Statistics tracker unavailable"))?
+            .sync_directory(directory, publish)
+    }
+
     /// Returns true only when the application should quit.
     pub(super) fn execute_command(&mut self, command: Command) -> io::Result<bool> {
         match command {
@@ -28,6 +39,20 @@ impl App {
             Command::SearchHeadings => self.open_heading_search(),
             Command::OpenPalette => self.open_command_palette(),
             Command::WritingAnalytics => self.open_analytics(),
+            Command::SyncStatistics => {
+                self.message = match self.sync_statistics(true) {
+                    Ok(summary) => format!(
+                        "Statistics synced: {} updated device/day record(s); {}.",
+                        summary.merged.updated_days,
+                        if summary.published {
+                            "snapshot published"
+                        } else {
+                            "snapshot unchanged"
+                        }
+                    ),
+                    Err(error) => format!("Statistics sync failed: {error}"),
+                };
+            }
             Command::KnowledgeGraph => self.open_graph(false),
             Command::LocalKnowledgeGraph => self.open_graph(true),
             Command::CycleTheme => self.cycle_theme(),

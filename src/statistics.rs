@@ -5,7 +5,7 @@
 
 mod transfer;
 mod zettlr;
-pub use transfer::MergeSummary;
+pub use transfer::{MergeSummary, SyncSummary};
 
 use chrono::NaiveDate;
 use rustix::fs::{FlockOperation, flock};

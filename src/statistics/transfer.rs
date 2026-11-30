@@ -1,13 +1,20 @@
 //! Explicit, duplicate-safe exchange of installation snapshots.
 
 use super::{Activity, MAX_BYTES, Statistics, Store, invalid};
-use std::{collections::BTreeMap, io, io::Write, path::Path};
+use std::{collections::BTreeMap, fs, io, io::Write, path::Path};
 
 /// Number of new device identities and changed device/date records.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MergeSummary {
     pub new_devices: usize,
     pub updated_days: usize,
+}
+
+/// Result of a complete shared-directory exchange.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SyncSummary {
+    pub merged: MergeSummary,
+    pub published: bool,
 }
 
 impl Activity {
@@ -81,6 +88,80 @@ impl Store {
         temp.persist_noclobber(destination)
             .map_err(|error| error.error)?;
         Ok(())
+    }
+
+    /// Merge all device-named snapshots as one local transaction. Optionally
+    /// atomically publish our combined snapshot, never another device's file.
+    /// The shared directory must already exist (it may be a Stow symlink).
+    pub fn sync_directory(&self, directory: &Path, publish: bool) -> io::Result<SyncSummary> {
+        let directory = directory.canonicalize()?;
+        if !directory.is_dir() {
+            return Err(invalid("Statistics sync path must be a directory"));
+        }
+        let _lock = self.lock()?;
+        if directory == self.parent().canonicalize()? {
+            return Err(invalid(
+                "Statistics sync directory must not be the live state directory",
+            ));
+        }
+        if self.path.is_symlink() {
+            return Err(invalid("Live statistics must not be a symbolic link"));
+        }
+        let existing = self.read()?;
+        let was_missing = existing.is_none();
+        let mut local = match existing {
+            Some(stats) => stats,
+            None => Statistics::new()?,
+        };
+        let mut paths = Vec::new();
+        for entry in fs::read_dir(&directory)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name
+                .to_str()
+                .and_then(|name| name.strip_suffix(".json"))
+                .is_some_and(super::native_device_id)
+            {
+                paths.push(entry.path());
+            }
+        }
+        paths.sort();
+        let mut merged = MergeSummary::default();
+        let mut previous_own = None;
+        for path in paths {
+            if !fs::symlink_metadata(&path)?.file_type().is_file() {
+                return Err(invalid(&format!(
+                    "Not a regular statistics snapshot: {}",
+                    path.display()
+                )));
+            }
+            let incoming = Store::new(path.clone()).read()?.ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "Statistics snapshot disappeared")
+            })?;
+            if path.file_stem().and_then(|name| name.to_str()) != Some(incoming.local_device_id()) {
+                return Err(invalid(&format!(
+                    "Snapshot device ID does not match filename: {}",
+                    path.display()
+                )));
+            }
+            if incoming.local_device_id == local.local_device_id {
+                previous_own = Some(incoming.devices.clone());
+            }
+            let change = local.merge(incoming.devices)?;
+            merged.new_devices += change.new_devices;
+            merged.updated_days += change.updated_days;
+        }
+        // No state or snapshot is changed until every incoming file has passed
+        // validation. Save locally first so a publication failure loses no data.
+        if was_missing || merged != MergeSummary::default() {
+            self.save(&local)?;
+        }
+        let published = publish && previous_own.as_ref() != Some(&local.devices);
+        if published {
+            let destination = directory.join(format!("{}.json", local.local_device_id));
+            Store::new(destination).save(&local)?;
+        }
+        Ok(SyncSummary { merged, published })
     }
 
     /// Merge a complete exported snapshot. Preserve the receiving installation's

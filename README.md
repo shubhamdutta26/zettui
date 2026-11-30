@@ -125,6 +125,12 @@ Exit the editor before exporting to include all pending edits. Keep each compute
 live statistics file separate; exchange snapshots instead. Exports require a new
 filename and never replace an existing file.
 
+For opt-in shared-directory synchronization, configure `[statistics.sync]` and
+run `zettui --stats-sync` or `:stats-sync` (also in F8). Startup imports and clean
+exit merges/publishes by default when enabled. Git/Stow or another external
+transport transfers snapshots; Zettui never runs Git. See the
+[setup guide](docs/WRITING-ANALYTICS.md#shared-directory-sync).
+
 **Validation status:** multi-computer snapshot exchange has automated test coverage
 using isolated state directories, but the maintainer has not yet tested it on
 multiple physical computers. Keep backups of your original statistics and test

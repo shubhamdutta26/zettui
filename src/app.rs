@@ -405,6 +405,7 @@ struct App {
     preview: String,
     editor: Buffers,
     statistics: Option<zettui::writing_activity::Tracker>,
+    statistics_sync: crate::config::StatisticsSyncSettings,
     analytics_window: Option<analytics_view::Window>,
     graph_selection: Option<std::sync::mpsc::Receiver<PathBuf>>,
     buffer_picker: Option<crate::buffer_switcher::BufferSwitcher>,
@@ -485,6 +486,7 @@ impl App {
             preview: String::new(),
             editor: Buffers::default(),
             statistics: None,
+            statistics_sync: crate::config::StatisticsSyncSettings::default(),
             analytics_window: None,
             graph_selection: None,
             buffer_picker: None,
@@ -573,6 +575,7 @@ pub(crate) fn start() -> io::Result<()> {
         snippets_dir,
         writing,
         writing_goals,
+        statistics_sync,
         markdown_settings,
         export_settings,
         session_settings,
@@ -602,12 +605,27 @@ pub(crate) fn start() -> io::Result<()> {
         zettui::statistics::state_path(),
         writing_goals,
     ));
+    app.statistics_sync = statistics_sync;
+    if app.statistics_sync.enabled
+        && app.statistics_sync.import_on_startup
+        && let Err(error) = app.sync_statistics(false)
+    {
+        app.message = format!("Statistics startup sync failed: {error}");
+    }
     let result = ratatui::run(|terminal| app.run(terminal));
     // Attempt a final flush even if the terminal loop returned an I/O error.
-    if let Some(tracker) = &mut app.statistics
-        && let Err(error) = tracker.flush()
-    {
+    let flush_result = app
+        .statistics
+        .as_mut()
+        .map_or(Ok(()), |tracker| tracker.flush());
+    if let Err(error) = flush_result {
         eprintln!("Writing statistics not saved (pending activity lost on exit): {error}");
+    } else if result.is_ok()
+        && app.statistics_sync.enabled
+        && app.statistics_sync.export_on_exit
+        && let Err(error) = app.sync_statistics(true)
+    {
+        eprintln!("Statistics exit sync failed (local statistics retained): {error}");
     }
     result?;
     // Report failures after leaving the alternate screen. Note saves remain intact.

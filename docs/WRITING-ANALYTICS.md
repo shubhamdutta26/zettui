@@ -4,6 +4,7 @@
 
 - Open the dashboard: `F10`, `:analytics`, `:stats` or the command palette.
 - Cycle themes inside any dashboard view: `Ctrl+G` (session only).
+- Shared-directory sync (opt-in): `zettui --stats-sync` or `:stats-sync`.
 - Exchange snapshots: `zettui --stats-export FILE` and `zettui --stats-import FILE`.
 - Migrate Zettlr: `zettui --stats-import-zettlr "$HOME/.config/Zettlr/stats.json" desktop`.
 - Inspect the local identity: `zettui --stats-device-id`.
@@ -13,11 +14,79 @@ exchange remains untested by the maintainer. The implementation history and
 validation procedures below are organized by writing-analytics development phase,
 not by the later codebase-maintenance phases.
 
+## Shared-directory sync
+
+Zettui can merge snapshots from an existing shared directory and publish one
+`<device-id>.json` snapshot per installation. The directory can be a symlink
+managed by GNU Stow. Each snapshot contains all known device histories, and
+repeated imports are duplicate-safe. The live state and its lock stay local.
+
+```toml
+[statistics.sync]
+enabled = true
+directory = "~/.local/share/zettui-sync"
+import_on_startup = true
+export_on_exit = true
+```
+
+Sync is disabled by default. When enabled, startup imports only, clean exit
+flushes local edits and merges peers before publishing, and `:stats-sync`
+(F8: Sync writing statistics) explicitly does both. `zettui --stats-sync`
+reads the configuration and exchanges persisted data without opening the TUI;
+close other editor processes first to include any buffered edits. Refresh an
+already-open graphical dashboard with `r` after manual sync.
+
+Each exchange validates all device-named files before committing merged local
+state. Unrelated filenames are ignored; device-named symlinks, non-regular files,
+malformed snapshots, ID/filename mismatches and detected conflicts abort the
+exchange. Unchanged snapshots are not rewritten. Publication is atomic and
+only replaces the current device's snapshot. If publication fails, the merged
+local history is retained; retry after fixing the directory. Errors during
+automatic sync are reported without preventing ordinary editing or clean exit.
+The directory must already exist; do not set it to the live state directory.
+
+### GitHub and Stow example
+
+Use a **private** dotfiles repo (writing dates and counts are personal data).
+On the first computer, assuming `~/dotfiles` is already a Git repository:
+
+```sh
+cd ~/dotfiles
+mkdir -p zettui-sync/.local/share/zettui-sync
+# Track the empty folder so other clones have it before the first export.
+touch zettui-sync/.local/share/zettui-sync/.gitkeep
+stow -t "$HOME" zettui-sync
+```
+
+Set the TOML configuration above. Close Zettui, then:
+
+```sh
+zettui --stats-sync
+git add zettui-sync/.local/share/zettui-sync
+git commit -m "Initialize Zettui statistics sync"
+git push
+```
+
+On the second computer, pull the dotfiles repo, run the same Stow command,
+configure Zettui, and run `zettui --stats-sync`. Verify that
+`zettui --stats-device-id` differs on the two computers. For daily use, pull
+before opening the editor; after closing it, stage, commit and push updated
+snapshots. A clean working tree is recommended before pulling. If a push is
+rejected because a peer has pushed first, pull/rebase, resolve any unrelated
+Git conflicts, run sync again and retry. Never force-push to resolve statistics
+conflicts. Native sync never performs Git, network or background operations.
+Syncthing or another transport can be used instead with the same directory.
+
+Back up the original live files before enabling on multiple computers. Never
+copy or Stow the live `statistics.json` or share a device identity. The new
+integration tests use isolated state directories; physical multi-PC testing
+is still required.
+
 ## Phase 1: statistics engine
 
 The standalone `zettui::statistics` library module provides local, installation-wide
 storage independent of notes, buffers, sessions, and workspaces. Phase 2 connects it to the terminal application; a launch without
-writing still does not create statistics.
+writing still does not create statistics unless shared-directory sync is enabled.
 
 - State: `$XDG_STATE_HOME/zettui/statistics.json` or
   `~/.local/state/zettui/statistics.json` when no absolute XDG state path is set.

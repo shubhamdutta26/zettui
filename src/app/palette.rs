@@ -18,6 +18,7 @@ impl App {
         let selected = self.entries.get(self.selected);
         match command {
             QuitAll | SaveQuitAll | WritingAnalytics | KnowledgeGraph => true,
+            SyncStatistics => self.statistics_sync.enabled,
             SearchText | SearchTags | ToggleFiles | TogglePreview | ToggleOutline
             | NarrowBrowser | WidenBrowser | NarrowOutline | WidenOutline | CycleTheme => true,
             LocalKnowledgeGraph => note.map_or_else(

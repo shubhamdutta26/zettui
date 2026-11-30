@@ -24,7 +24,63 @@ pub struct Config {
     pub browser: BrowserSettings,
     pub session: crate::session::Settings,
     pub writing_goals: zettui::analytics::Goals,
+    pub statistics: StatisticsSettings,
     pub export: crate::document_export::Settings,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatisticsSettings {
+    pub sync: StatisticsSyncSettings,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatisticsSyncSettings {
+    pub enabled: bool,
+    pub directory: Option<PathBuf>,
+    pub import_on_startup: bool,
+    pub export_on_exit: bool,
+}
+
+impl Default for StatisticsSyncSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            directory: None,
+            import_on_startup: true,
+            export_on_exit: true,
+        }
+    }
+}
+
+impl StatisticsSyncSettings {
+    pub fn validate(&self) -> io::Result<()> {
+        if self.enabled
+            && self
+                .directory
+                .as_ref()
+                .is_none_or(|p| p.as_os_str().is_empty())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "[statistics.sync] requires a nonempty directory when enabled",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn directory(&self) -> io::Result<&Path> {
+        self.validate()?;
+        if !self.enabled {
+            return Err(io::Error::other(
+                "Statistics sync is disabled; enable [statistics.sync]",
+            ));
+        }
+        self.directory
+            .as_deref()
+            .ok_or_else(|| io::Error::other("Missing statistics sync directory"))
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -153,6 +209,12 @@ impl Config {
         cfg.workspace.snippets_dir = cfg
             .workspace
             .snippets_dir
+            .map(|p| expand_path(p, config_dir));
+        cfg.statistics.sync.validate()?;
+        cfg.statistics.sync.directory = cfg
+            .statistics
+            .sync
+            .directory
             .map(|p| expand_path(p, config_dir));
         cfg.export.output_dir = cfg.export.output_dir.map(|p| expand_path(p, config_dir));
         cfg.export.csl = cfg.export.csl.map(|p| expand_path(p, config_dir));

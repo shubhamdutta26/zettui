@@ -57,7 +57,7 @@ zettui "$HOME/Documents/Notes" --bibliography "$HOME/Zotero/references.json"
 ## Writing statistics (since v0.7.14)
 
 These standalone commands must be the first argument and do not open the TUI
-or load the note configuration. Extra arguments are rejected. For a relative
+or load the note configuration, except `--stats-sync`, which reads configuration. Extra arguments are rejected. For a relative
 snapshot filename beginning with `-`, use `./filename`.
 
 | Command | Meaning |
@@ -66,6 +66,7 @@ snapshot filename beginning with `-`, use `./filename`.
 | `zettui --stats-import FILE` | Merge a Zettui snapshot into local statistics. |
 | `zettui --stats-import-zettlr FILE SOURCE` | Import legacy Zettlr history using a stable label for that independent source. |
 | `zettui --stats-device-id` | Print the local device identifier; may initialize missing statistics state. |
+| `zettui --stats-sync` | Merge and publish snapshots in the configured, enabled shared directory; no network operations. |
 
 ```sh
 zettui --stats-export "$HOME/Downloads/writing-stats.json"

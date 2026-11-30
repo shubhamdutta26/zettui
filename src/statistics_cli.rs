@@ -1,4 +1,4 @@
-//! Standalone snapshot commands, before configuration or terminal initialization.
+//! Standalone snapshot commands, before terminal initialization.
 
 use crate::cli::required_value;
 use std::{env, io, path::PathBuf};
@@ -10,13 +10,16 @@ pub(crate) fn run() -> io::Result<bool> {
         return Ok(false);
     };
     let Some(
-        flag
-        @ ("--stats-export" | "--stats-import" | "--stats-device-id" | "--stats-import-zettlr"),
+        flag @ ("--stats-export"
+        | "--stats-import"
+        | "--stats-device-id"
+        | "--stats-import-zettlr"
+        | "--stats-sync"),
     ) = first.to_str()
     else {
         return Ok(false);
     };
-    let path = if flag == "--stats-device-id" {
+    let path = if matches!(flag, "--stats-device-id" | "--stats-sync") {
         None
     } else {
         Some(PathBuf::from(required_value(
@@ -65,6 +68,20 @@ pub(crate) fn run() -> io::Result<bool> {
             println!(
                 "Imported Zettlr history '{source}': {} new source(s), {} updated source/day record(s)",
                 summary.new_devices, summary.updated_days
+            );
+        }
+        ("--stats-sync", None, None) => {
+            let config = crate::config::Config::load()?;
+            let summary = store.sync_directory(config.statistics.sync.directory()?, true)?;
+            println!(
+                "Statistics synced: {} new device(s), {} updated device/day record(s); {}",
+                summary.merged.new_devices,
+                summary.merged.updated_days,
+                if summary.published {
+                    "snapshot published"
+                } else {
+                    "snapshot unchanged"
+                }
             );
         }
         ("--stats-device-id", None, None) => println!("{}", store.load()?.local_device_id()),

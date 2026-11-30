@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Shared-directory writing statistics
+
+- Optional startup import, clean-exit merge/publication, `--stats-sync`, and `:stats-sync` / F8.
+- One atomically replaced snapshot per device, with duplicate-safe merging and unchanged snapshots left untouched.
+- Git/Stow and other file transports remain external; no network dependency or JSON schema change.
+
 ## 0.8.4 — Graphical Writing Analytics & Editor Enhancements
 
 - Replace terminal-only analytics with a standalone, theme-aware GTK/WebKit dashboard.
