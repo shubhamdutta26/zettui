@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased — Statistics Sync and Editor/Browser Fixes
+## 0.8.5 — Editor & Navigation Refinements
 
 - Conceal matched inline Markdown markers in previews and inactive editor lines, with no reserved cells and source visible on the active line.
 - Show simple YAML note titles in browser labels and tabs without renaming files.
 - Checkpoint clean browser navigation and save sessions before optional statistics shutdown work.
 - Optional startup import, clean-exit merge/publication, `--stats-sync`, and `:stats-sync` / F8.
 - One atomically replaced snapshot per device, with duplicate-safe merging and unchanged snapshots left untouched.
-- Git/Stow and other file transports remain external; no network dependency or JSON schema change.
+- Git/Stow, Syncthing and other file transports remain external; no network dependency or JSON schema change.
+- Map mouse clicks in concealed text back to source columns and preserve visible delimiters during Visual selection.
+
+See the [v0.8.5 release checklist](docs/RELEASE-CHECKLIST-0.8.5.md) for validation requirements.
 
 ## 0.8.4 — Graphical Writing Analytics & Editor Enhancements
 

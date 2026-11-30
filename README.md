@@ -31,11 +31,11 @@ See the [user guide](docs/USER-GUIDE.md) and [keyboard shortcuts](docs/KEYBINDIN
 
 ## Installation
 
-Zettui **v0.8.4 — Graphical Writing Analytics & Editor Enhancements** replaces the
-terminal dashboard with a graphical one and adds mouse cursor navigation,
-automatic bracket/quote pairing, directory previews and heading/block links.
+Zettui **v0.8.5 — Editor & Navigation Refinements** adds cursor-aware,
+zero-width Markdown concealment, YAML title labels, improved directory
+restoration and opt-in shared-directory writing statistics synchronization.
 See the [changelog](CHANGELOG.md) and
-[release checklist](docs/RELEASE-CHECKLIST-0.8.4.md). COSMIC and physical
+[release checklist](docs/RELEASE-CHECKLIST-0.8.5.md). COSMIC and physical
 multi-computer statistics checks remain unverified unless retested.
 
 Download Linux releases from [GitHub Releases](https://github.com/shubhamdutta26/zettui/releases) (portable x86-64 archive, `.deb` for Debian/Ubuntu, `.rpm` for Fedora, or `PKGBUILD` for Arch/Omarchy), or build from source with a compatible Rust toolchain:
