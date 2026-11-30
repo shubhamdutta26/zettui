@@ -6,7 +6,7 @@ mod yaml;
 use self::code::{CodeContext, code};
 use self::yaml::{YamlContext, yaml_line};
 use crate::theme::Theme;
-use edtui::{Highlight, Index2};
+use edtui::{EditorMode, EditorState, Highlight, Index2, Lines};
 use ratatui::style::Color;
 use ratatui::{
     style::{Modifier, Style},
@@ -770,6 +770,28 @@ struct CachedStyles {
     words: usize,
 }
 
+/// Display-only text and styles. Each mapped row stores the source column for
+/// every visible character plus the end-of-line position. The original lines
+/// are restored immediately after rendering or translating a mouse click.
+pub struct ConcealedEditor {
+    pub lines: Lines,
+    pub highlights: Vec<Highlight>,
+    columns: Vec<Option<Vec<usize>>>,
+}
+
+impl ConcealedEditor {
+    pub fn source_position(&self, position: Index2) -> Index2 {
+        let col = self
+            .columns
+            .get(position.row)
+            .and_then(Option::as_ref)
+            .map_or(position.col, |columns| {
+                columns[position.col.min(columns.len() - 1)]
+            });
+        Index2::new(position.row, col)
+    }
+}
+
 impl HighlightCache {
     pub fn prepare(
         &mut self,
@@ -822,12 +844,87 @@ impl HighlightCache {
         self.highlights_for_row(search, active, focus, None)
     }
 
+    /// Compact only inactive lines, retaining logical row numbers. EdTUI lays
+    /// out the resulting text itself, including wrapping and Unicode widths.
+    pub fn concealed_editor(
+        &self,
+        original: &EditorState,
+        search: &[(Index2, Index2)],
+        active: usize,
+        focus: Option<(std::ops::Range<usize>, f32)>,
+    ) -> Option<ConcealedEditor> {
+        if !matches!(original.mode, EditorMode::Normal | EditorMode::Insert) {
+            return None;
+        }
+        let entry = self.entry.as_ref()?;
+        let reveal_row = original.cursor.row;
+        let columns: Vec<Option<Vec<usize>>> = entry
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(row, styles)| {
+                if row == reveal_row
+                    || !styles
+                        .iter()
+                        .any(|s| s.add_modifier.contains(Modifier::HIDDEN))
+                {
+                    return None;
+                }
+                Some(
+                    styles
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, s)| !s.add_modifier.contains(Modifier::HIDDEN))
+                        .map(|(col, _)| col)
+                        .chain(std::iter::once(styles.len()))
+                        .collect(),
+                )
+            })
+            .collect();
+        if columns.iter().all(Option::is_none) {
+            return None;
+        }
+        let lines: Vec<Vec<char>> = entry
+            .text
+            .split('\n')
+            .zip(&columns)
+            .map(|(line, map)| match map {
+                None => line.chars().collect::<Vec<char>>(),
+                Some(map) => {
+                    let chars: Vec<char> = line.chars().collect();
+                    map[..map.len() - 1]
+                        .iter()
+                        .map(|&col| chars[col])
+                        .collect::<Vec<char>>()
+                }
+            })
+            .collect();
+        let highlights =
+            self.mapped_highlights(search, active, focus, Some(reveal_row), Some(&columns));
+        Some(ConcealedEditor {
+            lines: Lines::new(lines),
+            highlights,
+            columns,
+        })
+    }
+
     pub fn highlights_for_row(
         &self,
         search: &[(Index2, Index2)],
         active: usize,
         focus: Option<(std::ops::Range<usize>, f32)>,
         reveal_row: Option<usize>,
+    ) -> Vec<Highlight> {
+        self.mapped_highlights(search, active, focus, reveal_row, None)
+    }
+
+    fn mapped_highlights(
+        &self,
+        search: &[(Index2, Index2)],
+        active: usize,
+        focus: Option<(std::ops::Range<usize>, f32)>,
+        reveal_row: Option<usize>,
+        columns: Option<&[Option<Vec<usize>>]>,
     ) -> Vec<Highlight> {
         let Some(entry) = &self.entry else {
             return Vec::new();
@@ -870,6 +967,11 @@ impl HighlightCache {
                     Style::default().fg(t.background).bg(t.accent),
                 );
             }
+            if let Some(map) = columns.and_then(|rows| rows[row].as_ref()) {
+                // Use the lexical column map, not search/focus styles: overlays
+                // may replace HIDDEN but must not reintroduce source markers.
+                s = map[..map.len() - 1].iter().map(|&col| s[col]).collect();
+            }
             for (a, b, style) in runs(&s) {
                 if style != Style::default() {
                     result.push(Highlight::new(
@@ -902,6 +1004,32 @@ fn editor_highlights(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_columns_keep_unicode_literal_markers_and_real_spaces() {
+        let source = "active\n  **αβ** and `code`\n\\*literal\n";
+        let theme = Theme::named("dark").unwrap();
+        let mut cache = HighlightCache::default();
+        let mut state = EditorState::new(Lines::new(
+            source
+                .split('\n')
+                .map(|line| line.chars().collect::<Vec<char>>())
+                .collect::<Vec<Vec<char>>>(),
+        ));
+        cache.prepare(source, theme, true, &MarkdownSettings::default());
+        let view = cache.concealed_editor(&state, &[], 0, None).unwrap();
+        assert_eq!(
+            view.lines.to_string(),
+            "active\n  αβ and code\n\\*literal\n"
+        );
+        assert_eq!(view.source_position(Index2::new(1, 2)), Index2::new(1, 4));
+        assert_eq!(view.source_position(Index2::new(1, 3)), Index2::new(1, 5));
+        assert_eq!(view.source_position(Index2::new(1, 4)), Index2::new(1, 8));
+        assert_eq!(view.source_position(Index2::new(2, 1)), Index2::new(2, 1));
+        state.mode = EditorMode::Visual;
+        assert!(cache.concealed_editor(&state, &[], 0, None).is_none());
+        assert_eq!(state.lines.to_string(), source);
+    }
+
     #[test]
     fn yaml_title_falls_back_without_valid_frontmatter() {
         let path = Path::new("20261130.md");

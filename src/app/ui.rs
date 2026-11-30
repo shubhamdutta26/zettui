@@ -134,6 +134,7 @@ fn draw_outline(
 impl App {
     pub(super) fn draw(&mut self, frame: &mut Frame) {
         self.editor_mouse_area = Rect::default();
+        self.concealed_editor = None;
         let theme = self.theme;
         let statistics_warning = self
             .statistics
@@ -410,13 +411,27 @@ impl App {
                 markdown::is_markdown(&note.path),
                 &self.markdown_settings,
             );
-            note.state
-                .set_highlights(self.highlight_cache.highlights_for_row(
-                    &self.note_search.painted,
-                    self.note_search.active,
-                    focus_range,
-                    (note.state.mode != EditorMode::Visual).then_some(note.state.cursor.row),
-                ));
+            self.concealed_editor = self.highlight_cache.concealed_editor(
+                &note.state,
+                &self.note_search.painted,
+                self.note_search.active,
+                focus_range.clone(),
+            );
+            // Use the real editor's viewport and cursor geometry, but only
+            // lend it the display text during this synchronous render.
+            if let Some(projected) = &mut self.concealed_editor {
+                std::mem::swap(&mut note.state.lines, &mut projected.lines);
+                note.state
+                    .set_highlights(std::mem::take(&mut projected.highlights));
+            } else {
+                note.state
+                    .set_highlights(self.highlight_cache.highlights_for_row(
+                        &self.note_search.painted,
+                        self.note_search.active,
+                        focus_range,
+                        None,
+                    ));
+            }
             self.editor_mouse_area = inner;
             frame.render_widget(
                 EditorView::new(&mut note.state)
@@ -435,6 +450,9 @@ impl App {
                     .theme(editor_theme),
                 inner,
             );
+            if let Some(projected) = &mut self.concealed_editor {
+                std::mem::swap(&mut note.state.lines, &mut projected.lines);
+            }
             // Only show the hardware cursor when the editor has input focus.
             if show_editor_cursor && let Some(cursor) = note.state.cursor_screen_position() {
                 frame.set_cursor_position((cursor.x, cursor.y));
@@ -889,6 +907,54 @@ impl App {
 mod tab_style_tests {
     use super::*;
     use ratatui::style::Color;
+
+    #[test]
+    fn editor_concealment_follows_cursor_in_normal_and_insert_modes() {
+        let source = "**bold**\n*italic*\nA ~~strike~~ B";
+        let theme = Theme::named("dark").unwrap();
+        let mut state = edtui::EditorState::new(edtui::Lines::new(
+            source
+                .split('\n')
+                .map(|line| line.chars().collect::<Vec<char>>())
+                .collect::<Vec<Vec<char>>>(),
+        ));
+        let mut cache = markdown::HighlightCache::default();
+        cache.prepare(source, theme, true, &markdown::MarkdownSettings::default());
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 5)).unwrap();
+        let compact = ["bold", "italic", "A strike B"];
+        for mode in [EditorMode::Normal, EditorMode::Insert] {
+            state.mode = mode;
+            for active in 0..3 {
+                state.cursor = edtui::Index2::new(active, 0);
+                let mut view = cache.concealed_editor(&state, &[], 0, None).unwrap();
+                std::mem::swap(&mut state.lines, &mut view.lines);
+                state.set_highlights(std::mem::take(&mut view.highlights));
+                terminal
+                    .draw(|frame| {
+                        let area = frame.area();
+                        frame.render_widget(
+                            EditorView::new(&mut state)
+                                .line_numbers(LineNumbers::None)
+                                .theme(EditorTheme::default().hide_status_line()),
+                            area,
+                        );
+                    })
+                    .unwrap();
+                std::mem::swap(&mut state.lines, &mut view.lines);
+                let buffer = terminal.backend().buffer();
+                for (row, raw) in source.lines().enumerate() {
+                    let expected = if row == active { raw } else { compact[row] };
+                    let actual: String = (0..40)
+                        .map(|x| buffer[(x, row as u16)].symbol())
+                        .collect::<Vec<_>>()
+                        .concat();
+                    assert_eq!(actual.trim_end(), expected);
+                }
+            }
+        }
+        assert_eq!(state.lines.to_string(), source);
+    }
 
     #[test]
     fn outline_headings_follow_markdown_colors() {

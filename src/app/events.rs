@@ -103,7 +103,15 @@ impl App {
             return;
         }
         self.editor_keys = EditorEventHandler::default();
-        self.editor_keys.on_mouse_event(mouse, &mut note.state);
+        if let Some(projected) = &mut self.concealed_editor {
+            // EdTUI resolves wrapping, scroll and Unicode in display coordinates.
+            std::mem::swap(&mut note.state.lines, &mut projected.lines);
+            self.editor_keys.on_mouse_event(mouse, &mut note.state);
+            std::mem::swap(&mut note.state.lines, &mut projected.lines);
+            note.state.cursor = projected.source_position(note.state.cursor);
+        } else {
+            self.editor_keys.on_mouse_event(mouse, &mut note.state);
+        }
         // A plain click moves the caret, rather than starting a selection.
         note.state.mode = if insert {
             EditorMode::Insert
@@ -272,6 +280,43 @@ mod tests {
     fn type_text(app: &mut App, text: &str) {
         for ch in text.chars() {
             press(app, KeyCode::Char(ch));
+        }
+    }
+
+    #[test]
+    fn mouse_click_on_compacted_text_maps_back_to_source_column() {
+        let (_dir, mut app) = fixture();
+        press(&mut app, KeyCode::Enter);
+        app.writing.editor.line_numbers = false;
+        app.writing.editor.word_wrap = false;
+        let source = "First\nA **bold** tail";
+        let note = app.editor.as_mut().unwrap();
+        note.state.lines = edtui::Lines::new(
+            source
+                .split('\n')
+                .map(|line| line.chars().collect::<Vec<char>>())
+                .collect::<Vec<Vec<char>>>(),
+        );
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 25)).unwrap();
+        for mode in [EditorMode::Normal, EditorMode::Insert] {
+            let note = app.editor.as_mut().unwrap();
+            note.state.mode = mode;
+            note.state.cursor = edtui::Index2::new(0, 0);
+            terminal.draw(|frame| app.draw(frame)).unwrap();
+            assert!(app.concealed_editor.is_some());
+            let area = app.editor_mouse_area;
+            // The displayed 'o' is at column 3, but at source column 5.
+            app.route_mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: area.x + 3,
+                row: area.y + 1,
+                modifiers: KeyModifiers::NONE,
+            });
+            let note = app.editor.as_ref().unwrap();
+            assert_eq!(note.state.cursor, edtui::Index2::new(1, 5));
+            assert_eq!(note.state.mode, mode);
+            assert_eq!(note.state.lines.to_string(), source);
         }
     }
 

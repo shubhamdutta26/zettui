@@ -2,7 +2,7 @@
 
 ## Unreleased — Statistics Sync and Editor/Browser Fixes
 
-- Conceal matched inline Markdown markers in previews and inactive editor lines, with source visible on the active line.
+- Conceal matched inline Markdown markers in previews and inactive editor lines, with no reserved cells and source visible on the active line.
 - Show simple YAML note titles in browser labels and tabs without renaming files.
 - Checkpoint clean browser navigation and save sessions before optional statistics shutdown work.
 - Optional startup import, clean-exit merge/publication, `--stats-sync`, and `:stats-sync` / F8.
