@@ -12,6 +12,13 @@
 # snippets_dir = "~/.config/zettui/snippets"
 # Relative paths resolve against the configuration directory; ~/ expands HOME.
 
+[daily_notes]
+# Unlike [workspace] paths, this directory is relative to the notes workspace.
+directory = "Daily"
+filename_format = "%Y-%m-%d" # .md is appended if absent.
+folder_format = "%Y/%m" # Use "" for a flat directory.
+template = "daily-note.md" # In snippets_dir; built-in fallback if absent.
+
 [appearance]
 # system reads native COSMIC/Omarchy colors, then terminal colors, then fixed fallback.
 # auto keeps the original light/dark preset behavior. CLI --theme overrides this.

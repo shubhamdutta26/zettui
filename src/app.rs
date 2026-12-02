@@ -5,6 +5,7 @@ mod appearance;
 mod browser;
 mod buffer_navigation;
 mod commands;
+mod daily_calendar;
 mod dialogs;
 mod editing;
 mod events;
@@ -412,6 +413,8 @@ struct App {
     editor: Buffers,
     statistics: Option<zettui::writing_activity::Tracker>,
     statistics_sync: crate::config::StatisticsSyncSettings,
+    daily_notes: crate::daily_notes::Settings,
+    daily_calendar: Option<daily_calendar::DailyCalendar>,
     analytics_window: Option<analytics_view::Window>,
     graph_selection: Option<std::sync::mpsc::Receiver<PathBuf>>,
     buffer_picker: Option<crate::buffer_switcher::BufferSwitcher>,
@@ -494,6 +497,8 @@ impl App {
             editor: Buffers::default(),
             statistics: None,
             statistics_sync: crate::config::StatisticsSyncSettings::default(),
+            daily_notes: crate::daily_notes::Settings::default(),
+            daily_calendar: None,
             analytics_window: None,
             graph_selection: None,
             buffer_picker: None,
@@ -562,6 +567,7 @@ impl App {
             || self.wiki_completion.is_some()
             || self.find_dialog.is_some()
             || self.vault_search.is_some()
+            || self.daily_calendar.is_some()
             || self.heading_search.is_some()
             || self.command_palette.is_some()
             || self.buffer_picker.is_some()
@@ -584,6 +590,7 @@ pub(crate) fn start() -> io::Result<()> {
         writing,
         writing_goals,
         statistics_sync,
+        daily_notes,
         markdown_settings,
         export_settings,
         session_settings,
@@ -599,6 +606,7 @@ pub(crate) fn start() -> io::Result<()> {
     app.browser_width_percent = browser_width;
     app.panels = panels;
     app.snippets_dir = snippets_dir;
+    app.daily_notes = daily_notes;
     app.writing = writing;
     app.markdown_settings = markdown_settings;
     app.export_settings = export_settings;

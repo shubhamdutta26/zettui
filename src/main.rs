@@ -8,6 +8,7 @@ mod cli;
 mod command_palette;
 mod commands;
 mod config;
+mod daily_notes;
 mod document_export;
 mod editor;
 mod editor_search;

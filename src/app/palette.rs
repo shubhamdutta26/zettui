@@ -17,7 +17,8 @@ impl App {
         let editing = note.is_some();
         let selected = self.entries.get(self.selected);
         match command {
-            QuitAll | SaveQuitAll | WritingAnalytics | KnowledgeGraph => true,
+            QuitAll | SaveQuitAll | WritingAnalytics | KnowledgeGraph | DailyNote
+            | DailyCalendar => true,
             SyncStatistics => self.statistics_sync.enabled,
             SearchText | SearchTags | ToggleFiles | TogglePreview | ToggleOutline
             | NarrowBrowser | WidenBrowser | NarrowOutline | WidenOutline | CycleTheme => true,

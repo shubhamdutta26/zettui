@@ -6,6 +6,17 @@ Wiki links support plain notes (`[[Note]]`), headings (`[[Note#Heading]]`) and
 explicit block IDs (`[[Note#^block-id]]`). Press `#` or `Tab` in the note picker
 to select an anchor, or Enter to link the entire note.
 
+## Daily notes (v0.8.6 development)
+
+Use `:daily`, `:daily yesterday`, `:daily tomorrow` or `:daily YYYY-MM-DD`
+from the browser or Normal-mode editor. F8 also opens today's note. Notes are
+ordinary Markdown files with configurable date-based paths and are never
+overwritten by the command. New daily notes have stable IDs, customizable
+snippet templates and adjacent-day navigation (`:daily prev`, `:daily next`).
+Open `:daily calendar` or F8 → **Daily notes calendar** for a keyboard-driven
+monthly picker with existing-note markers.
+See [daily notes](docs/USER-GUIDE.md#daily-notes-v086-development-phase-3).
+
 ## Interactive knowledge graph (v0.8.3)
 
 Open `:graph` (or **Knowledge graph** in F8) for an interactive, theme-aware

@@ -81,6 +81,24 @@ impl App {
             self.message = "Only :code is available from Insert mode.".into();
             return;
         }
+        let trimmed = command.trim();
+        let (name, argument) = trimmed
+            .split_once(char::is_whitespace)
+            .unwrap_or((trimmed, ""));
+        if name == "daily" {
+            if argument.trim() == "calendar" {
+                self.execute_editor_command(Command::DailyCalendar);
+            } else if argument.trim().is_empty() {
+                self.execute_editor_command(Command::DailyNote);
+            } else {
+                self.open_daily_note(argument);
+            }
+            return;
+        }
+        if self.editor.is_none() {
+            self.message = "From the browser use :daily; other actions are available in F8.".into();
+            return;
+        }
         if self.run_insertion_command(&command) {
             return;
         }

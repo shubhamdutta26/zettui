@@ -42,6 +42,38 @@ Only context-appropriate commands are offered. Trash still requires confirmation
 
 Heading navigation recognizes top-level ATX headings (`#` through `######`), not Setext or list/blockquote headings. It ignores YAML frontmatter, fenced and indented code, multiline HTML comments and standalone display math. See [keyboard shortcuts](KEYBINDINGS.md) for all navigation bindings.
 
+## Daily notes (v0.8.6 development, Phase 3)
+
+From the file browser or a note in Normal mode, press `:` and enter `daily`,
+`daily yesterday`, `daily tomorrow`, or `daily 2026-12-01`. F8 → **Open today's
+daily note** is an alternative for today. Dates use the local calendar.
+Missing notes and directories are created automatically. Reopening a date
+activates its existing buffer, preserving unsaved edits. Other buffers stay
+open. By default, the note for December 1, 2026 is
+`Daily/2026/12/2026-12-01.md` under the workspace. New files contain a date
+heading, YAML title, date, ID and daily tag, plus Tasks, Notes and Reflections.
+Use `:daily prev` and `:daily next` from an open daily note to move one day
+relative to that note (creating it if missing). `yesterday` and `tomorrow`
+remain relative to today. The default template also includes adjacent-day wiki
+links; these open existing notes, while the Ex commands can create missing ones.
+Existing files (including Phase 1 notes without IDs) are never replaced or
+modified. To customize new daily notes, place `daily-note.md` in your configured
+snippets directory. See [daily notes settings](CONFIGURATION.md#daily-notes)
+for template variables.
+
+Open `:daily calendar` or F8 → **Daily notes calendar**. It starts on the
+active daily note's date, or today if no daily note is active. The Monday-first
+calendar highlights the selected date, underlines today, and marks existing
+notes with `•` (unavailable paths with `!`). Use `h`/`l` or Left/Right to move
+one day; `k`/`j` or Up/Down to move one week; `[`/`]` or Page Up/Page Down to
+change months (the day is clamped to the last day of shorter months). Press `t`
+for today, `r` to refresh markers, Enter to open/create the selected date, or
+Esc to close without changing notes. Browsing does not create files. Only the
+visible month is checked; the calendar follows your configured daily paths.
+
+From the browser,
+only `:daily` commands are available in the Ex window; use F8 for other actions.
+
 ## Knowledge graph
 
 Use `:graph` in Normal mode, or F8 → **Knowledge graph**, to explore saved

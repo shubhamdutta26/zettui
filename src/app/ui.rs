@@ -372,6 +372,7 @@ impl App {
                         || self.outline_view.focused
                         || self.metadata.is_some()
                         || self.export_dialog.is_some()
+                        || self.daily_calendar.is_some()
                         || self.heading_search.is_some()
                         || self.command.is_some()
                         || self.markdown_insert.is_some()
@@ -790,6 +791,9 @@ impl App {
         }
         if self.heading_search.is_some() {
             self.draw_heading_search(frame);
+        }
+        if self.daily_calendar.is_some() {
+            self.draw_daily_calendar(frame);
         }
         if self.command_palette.is_some() {
             self.draw_command_palette(frame);

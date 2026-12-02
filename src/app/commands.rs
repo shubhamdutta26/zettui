@@ -54,6 +54,8 @@ impl App {
                 };
             }
             Command::KnowledgeGraph => self.open_graph(false),
+            Command::DailyNote => self.open_daily_note(""),
+            Command::DailyCalendar => self.open_daily_calendar(),
             Command::LocalKnowledgeGraph => self.open_graph(true),
             Command::CycleTheme => self.cycle_theme(),
             Command::Quit => {
@@ -163,6 +165,36 @@ impl App {
             }
         }
         Ok(false)
+    }
+
+    pub(super) fn open_daily_note(&mut self, argument: &str) {
+        let date = match argument.trim() {
+            "prev" | "previous" | "next" => self
+                .editor
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Open a daily note before navigating"))
+                .and_then(|note| {
+                    crate::daily_notes::date_for_path(&self.root, &self.daily_notes, &note.path)
+                })
+                .and_then(|date| {
+                    crate::daily_notes::adjacent_date(date, argument.trim() == "next")
+                }),
+            _ => crate::daily_notes::resolve_date(argument),
+        };
+        let result = date.and_then(|date| {
+            crate::daily_notes::open_or_create(
+                &self.root,
+                &self.daily_notes,
+                date,
+                &self.snippets_dir,
+            )
+        });
+        match result {
+            Ok(path) => {
+                self.open_link_target(path, true);
+            }
+            Err(error) => self.message = format!("Daily note: {error}"),
+        }
     }
 
     /// Forward an application-wide quit signal from editor input to event routing.

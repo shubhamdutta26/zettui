@@ -259,3 +259,41 @@ The optional export section accepts `format` (`pdf`, `docx`, `html`, `epub`,
 and `pdf_engine` (default automatic; prefers Typst when installed). Paths follow normal config-relative and home expansion rules.
 Pandoc is an external dependency only when exporting. See
 [Document export](DOCUMENT-EXPORT.md).
+
+## Daily notes
+
+```toml
+[daily_notes]
+directory = "Daily"
+filename_format = "%Y-%m-%d"
+folder_format = "%Y/%m"
+template = "daily-note.md"
+```
+
+These defaults are used even when the section is absent. `directory` is
+relative to the active notes workspace (not the configuration directory).
+Use `directory = "."` for the workspace root and `folder_format = ""` to
+omit date subfolders. The filename must be a single name; `.md` is appended
+unless already present. The date formats support `%Y` (four-digit year),
+`%m` (month), `%d` (day), `%F` (ISO date), `%a`/`%A` (weekday), `%b`/`%B`
+(month name), and `%%` (literal percent). The combined folder and filename
+formats must include `%Y`, `%m` and `%d` (or `%F`) to distinguish each date.
+Absolute paths, parent traversal, `.git` and symlink targets are rejected.
+Changing the directory or formats does not migrate existing notes.
+`template` is a filename in `[workspace].snippets_dir` (normally
+`~/.config/zettui/snippets`). If `daily-note.md` is absent, a built-in template
+is used; `template = ""` always uses the built-in template. Other missing
+or invalid templates report an error without creating a note. Templates are
+read on each new note creation; existing notes are never changed.
+
+Daily templates support `{{date}}`, `{{weekday}}`, `{{id}}`, `{{yesterday}}`,
+`{{tomorrow}}`, `{{previous_path}}`, and `{{next_path}}`. Existing snippet macros
+`$CURRENT_YEAR`, `$CURRENT_MONTH`, `$CURRENT_DATE`, and `$ZKN_ID` refer to the
+selected daily date and ID. Numbered snippet fields use their defaults, and
+`$0` is removed (there is no interactive snippet form). IDs are automatically
+inserted if missing; if specified, use `id: {{id}}` or `id: $ZKN_ID`.
+Daily IDs use `YYYYMMDD000000`, reserving midnight for the daily note. They
+are stable across devices and independent of the creation time. Ordinary
+snippet IDs still use their creation timestamp; avoid assigning a regular
+note the reserved daily ID. `:daily calendar` uses these same configured paths
+to mark existing notes, without creating directories until a date is opened.

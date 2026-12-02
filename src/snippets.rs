@@ -1,7 +1,7 @@
 //! Read-only snippet files and Zettlr-style template expansion.
 //! The editor owns all note changes; this module never writes notes or templates.
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDate};
 use std::{
     collections::BTreeMap,
     env, fs, io,
@@ -145,17 +145,26 @@ pub fn fields(source: &str) -> io::Result<Vec<Field>> {
 }
 
 pub fn expand(source: &str, fields: &[Field], now: DateTime<Local>) -> io::Result<Expansion> {
+    let id = now.format("%Y%m%d%H%M%S").to_string();
+    expand_for_date(source, fields, now.date_naive(), &id)
+}
+
+/// Expand the existing snippet syntax for a selected calendar date and ID.
+pub(crate) fn expand_for_date(
+    source: &str,
+    fields: &[Field],
+    date: NaiveDate,
+    zkn_id: &str,
+) -> io::Result<Expansion> {
     let values: BTreeMap<u16, &str> = fields.iter().map(|f| (f.index, f.value.as_str())).collect();
-    let year = now.format("%Y").to_string();
-    let month = now.format("%m").to_string();
-    let day = now.format("%d").to_string();
-    // Zettlr's default ZKN ID format: YYYYMMDDHHMMSS.
-    let zkn_id = now.format("%Y%m%d%H%M%S").to_string();
+    let year = date.format("%Y").to_string();
+    let month = date.format("%m").to_string();
+    let day = date.format("%d").to_string();
     let macros = [
         ("$CURRENT_YEAR", year.as_str()),
         ("$CURRENT_MONTH", month.as_str()),
         ("$CURRENT_DATE", day.as_str()),
-        ("$ZKN_ID", zkn_id.as_str()),
+        ("$ZKN_ID", zkn_id),
     ];
     let mut output = String::new();
     let mut end_cursor = None;

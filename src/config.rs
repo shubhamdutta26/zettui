@@ -26,6 +26,7 @@ pub struct Config {
     pub writing_goals: zettui::analytics::Goals,
     pub statistics: StatisticsSettings,
     pub export: crate::document_export::Settings,
+    pub(crate) daily_notes: crate::daily_notes::Settings,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -211,6 +212,7 @@ impl Config {
             .snippets_dir
             .map(|p| expand_path(p, config_dir));
         cfg.statistics.sync.validate()?;
+        cfg.daily_notes.validate()?;
         cfg.statistics.sync.directory = cfg
             .statistics
             .sync
@@ -287,6 +289,25 @@ mod tests {
             config.workspace.snippets_dir,
             Some(temp.path().join("templates"))
         );
+    }
+
+    #[test]
+    fn daily_notes_config_is_workspace_relative_and_validated() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("config.toml");
+        fs::write(
+            &path,
+            "[daily_notes]\ndirectory = 'Journal'\nfolder_format = ''",
+        )
+        .unwrap();
+        let config = Config::load_from(&path).unwrap();
+        assert_eq!(config.daily_notes.directory, PathBuf::from("Journal"));
+        assert!(config.daily_notes.folder_format.is_empty());
+        assert_eq!(config.daily_notes.filename_format, "%Y-%m-%d");
+        fs::write(&path, "[daily_notes]\ndirectory = '../outside'").unwrap();
+        assert!(Config::load_from(&path).is_err());
+        let example: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
+        example.daily_notes.validate().unwrap();
     }
 
     #[test]

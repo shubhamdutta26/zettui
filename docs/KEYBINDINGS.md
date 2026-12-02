@@ -27,6 +27,13 @@ See [Vim-style commands](VIM-COMMANDS.md) for the Ex reference, inherited editor
 | Editor | `u`, `Ctrl+R`, `v` | Undo, redo, Visual mode |
 | Editor / Outline | `Ctrl+S` | Save active note |
 | Editor (Normal) | `:` | Open floating Ex command window |
+| Browser / Editor (Normal) | `:daily [today\|yesterday\|tomorrow\|YYYY-MM-DD]` | Open/create a daily note (today also in F8) |
+| Editor (Normal) | `:daily prev` / `:daily next` | Navigate relative to the active daily note |
+| Browser / Editor (Normal) | `:daily calendar` / F8 | Open daily notes calendar |
+| Daily calendar | `h`/`l`, `k`/`j` or arrows | Move one day or week |
+| Daily calendar | `[`/`]` or Page Up/Page Down | Previous/next month |
+| Daily calendar | `t` / `r` | Today / refresh existing-note markers |
+| Daily calendar | Enter / Esc | Open or create selected note / close |
 | Editor (Normal) | `:graph` / `:graph local` | Open global / local knowledge graph (also in F8) |
 | Editor (Normal) | `:w`, `:wq`, `:q`, `:q!` | Save; save and close; close; discard and close |
 | Editor (Normal / Insert, Markdown) | `Ctrl+K` / `Alt+I` | Insert Markdown link / image reference |

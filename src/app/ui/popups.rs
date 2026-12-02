@@ -877,6 +877,81 @@ impl App {
         );
     }
 
+    pub(super) fn draw_daily_calendar(&self, frame: &mut Frame) {
+        use crate::app::daily_calendar::DayStatus;
+        use chrono::{Datelike, Local};
+
+        let Some(calendar) = &self.daily_calendar else {
+            return;
+        };
+        let theme = self.theme;
+        let Some(inner) = popup_inner(frame, theme, "Daily notes calendar", 50, 15) else {
+            return;
+        };
+        let selected = calendar.selected;
+        let today = Local::now().date_naive();
+        let status = match calendar.status(selected) {
+            DayStatus::Exists => "Existing note",
+            DayStatus::Missing => "Create note",
+            DayStatus::Unavailable => "Path unavailable",
+        };
+        let detail = format!("{} — {status}", selected.format("%F"));
+        let muted = Style::default().fg(theme.muted);
+        let accent = Style::default()
+            .fg(theme.accent)
+            .add_modifier(Modifier::BOLD);
+        let mut lines = vec![Line::styled(selected.format("%B %Y").to_string(), accent)];
+        // Seven four-cell columns and a six-week grid. On a tiny terminal,
+        // keep the selected date and essential controls visible instead.
+        if inner.width >= 28 && inner.height >= 12 {
+            lines.push(Line::styled(" Mo  Tu  We  Th  Fr  Sa  Su ", muted));
+            for week in 0..6 {
+                let mut spans = Vec::with_capacity(7);
+                for column in 0..7 {
+                    let Some(date) = calendar.cell_date(week * 7 + column) else {
+                        spans.push(Span::raw("    "));
+                        continue;
+                    };
+                    let (marker, color) = match calendar.status(date) {
+                        DayStatus::Exists => ('•', theme.success),
+                        DayStatus::Missing => (' ', theme.foreground),
+                        DayStatus::Unavailable => ('!', theme.warning),
+                    };
+                    let mut style = if date == selected {
+                        Style::default()
+                            .fg(theme.selected_fg)
+                            .bg(theme.selected_bg)
+                            .add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(color)
+                    };
+                    if date == today {
+                        style = style.add_modifier(Modifier::UNDERLINED | Modifier::BOLD);
+                    }
+                    spans.push(Span::styled(format!("{:>2}{marker} ", date.day()), style));
+                }
+                lines.push(Line::from(spans));
+            }
+            lines.push(Line::styled(detail, accent));
+            lines.push(Line::styled(
+                "• Existing  ! Unavailable  Underline: today",
+                muted,
+            ));
+            lines.push(Line::styled(
+                "Arrows/hjkl  [/] Month  t Today  r Refresh",
+                muted,
+            ));
+            lines.push(Line::styled("Enter Open/Create  Esc Close", muted));
+        } else {
+            // Prefer the date over the month label on very short screens.
+            lines.clear();
+            lines.push(Line::styled(detail, accent));
+            lines.push(Line::styled("Enter Open · Esc Close", muted));
+            lines.push(Line::styled("Arrows Date · [/] Month · t Today", muted));
+        }
+        frame.render_widget(Paragraph::new(lines).centered(), inner);
+    }
+
     pub(super) fn draw_heading_search(&self, frame: &mut Frame) {
         let Some(search) = &self.heading_search else {
             return;

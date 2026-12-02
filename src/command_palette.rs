@@ -37,12 +37,17 @@ impl CommandPalette {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, item)| {
-                    // Prefer the best score among the visible title, hint and aliases.
-                    [item.title, item.shortcut, item.aliases]
-                        .into_iter()
-                        .filter_map(|text| fuzzy::score(text, &self.query))
-                        .min()
-                        .map(|score| (score, index))
+                    // Also match Ex shortcuts without their leading colon.
+                    [
+                        item.title,
+                        item.shortcut,
+                        item.shortcut.strip_prefix(':').unwrap_or(item.shortcut),
+                        item.aliases,
+                    ]
+                    .into_iter()
+                    .filter_map(|text| fuzzy::score(text, &self.query))
+                    .min()
+                    .map(|score| (score, index))
                 })
                 .collect();
             ranked.sort_unstable();
@@ -80,6 +85,11 @@ mod tests {
             ("f7", Command::SearchHeadings),
             ("zotero", Command::CitationPicker),
             ("knowledge graph", Command::KnowledgeGraph),
+            ("daily", Command::DailyNote),
+            (":daily", Command::DailyNote),
+            ("daily calendar", Command::DailyCalendar),
+            (":daily calendar", Command::DailyCalendar),
+            ("daily notes calendar", Command::DailyCalendar),
             ("local knowledge graph", Command::LocalKnowledgeGraph),
             ("insert markdown link", Command::InsertLink),
             ("insert markdown image", Command::InsertImage),

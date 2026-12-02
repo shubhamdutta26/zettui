@@ -4,8 +4,8 @@ use super::App;
 use crate::commands::{Command, KeyScope};
 use crossterm::cursor::SetCursorStyle;
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEvent, KeyEventKind, MouseButton,
-    MouseEvent, MouseEventKind,
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use edtui::{EditorEventHandler, EditorMode};
 use ratatui::{DefaultTerminal, layout::Position};
@@ -157,6 +157,10 @@ impl App {
         if key.kind != KeyEventKind::Press {
             return Ok(false);
         }
+        if self.daily_calendar.is_some() {
+            self.handle_daily_calendar_key(key);
+            return Ok(false);
+        }
         if self.markdown_insert.is_some() {
             self.handle_markdown_insert_key(key);
             return Ok(false);
@@ -239,6 +243,14 @@ impl App {
             self.handle_editor_key(key);
             return Ok(std::mem::take(&mut self.quit_requested));
         }
+        if key.code == KeyCode::Char(':')
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            self.command = Some(String::new());
+            return Ok(false);
+        }
         if let Some(command) = Command::from_key(KeyScope::Browser, key) {
             return self.execute_command(command);
         }
@@ -281,6 +293,185 @@ mod tests {
         for ch in text.chars() {
             press(app, KeyCode::Char(ch));
         }
+    }
+
+    #[test]
+    fn daily_commands_open_from_browser_and_keep_unsaved_buffers() {
+        let (_dir, mut app) = fixture();
+        type_text(&mut app, ":daily 2026-12-01");
+        press(&mut app, KeyCode::Enter);
+        let first = app.root.join("Daily/2026/12/2026-12-01.md");
+        assert_eq!(app.editor.as_ref().unwrap().path, first);
+        assert_eq!(app.current_dir, first.parent().unwrap());
+        let original = fs::read_to_string(&first).unwrap();
+        press(&mut app, KeyCode::Char('i'));
+        type_text(&mut app, "unsaved");
+        press(&mut app, KeyCode::Esc);
+        let edited = app.editor.as_ref().unwrap().state.lines.to_string();
+        type_text(&mut app, ":daily 2026-12-02");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.len(), 2);
+        type_text(&mut app, ":daily 2026-12-01");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.len(), 2);
+        let note = app.editor.as_ref().unwrap();
+        assert_eq!(note.path, first);
+        assert_eq!(note.state.lines.to_string(), edited);
+        assert!(note.is_dirty());
+        assert_eq!(fs::read_to_string(&first).unwrap(), original);
+        type_text(&mut app, ":daily 2026-02-29");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.message.contains("Use :daily"));
+        assert_eq!(app.editor.as_ref().unwrap().path, first);
+        assert_eq!(app.editor.len(), 2);
+    }
+
+    #[test]
+    fn daily_calendar_is_modal_and_browsing_does_not_create_notes() {
+        let (_dir, mut app) = fixture();
+        app.snippets_dir = app.root.join("unused-snippets");
+        type_text(&mut app, ":daily calendar");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.has_active_popup());
+        let today = chrono::Local::now().date_naive();
+        assert_eq!(app.daily_calendar.as_ref().unwrap().selected, today);
+        let panels = app.panels;
+        press(&mut app, KeyCode::F(4));
+        press(&mut app, KeyCode::F(8));
+        assert_eq!(app.panels, panels);
+        assert!(app.command_palette.is_none());
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(
+            app.daily_calendar.as_ref().unwrap().selected,
+            today.succ_opt().unwrap()
+        );
+        assert!(!app.root.join("Daily").exists());
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.has_active_popup());
+        assert!(app.editor.is_none());
+        assert!(!app.root.join("Daily").exists());
+        press(&mut app, KeyCode::F(8));
+        type_text(&mut app, "daily notes calendar");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.daily_calendar.is_some());
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.has_active_popup());
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join(today.format("Daily/%Y/%m/%F.md").to_string())
+        );
+    }
+
+    #[test]
+    fn daily_calendar_navigates_months_and_preserves_dirty_buffers() {
+        use crate::app::daily_calendar::DayStatus;
+        use chrono::NaiveDate;
+        let (_dir, mut app) = fixture();
+        app.snippets_dir = app.root.join("unused-snippets");
+        type_text(&mut app, ":daily 2024-01-31");
+        press(&mut app, KeyCode::Enter);
+        let original = app.editor.as_ref().unwrap().path.clone();
+        press(&mut app, KeyCode::Char('i'));
+        type_text(&mut app, "unsaved");
+        press(&mut app, KeyCode::Esc);
+        let edited = app.editor.as_ref().unwrap().state.lines.to_string();
+        type_text(&mut app, ":daily calendar");
+        press(&mut app, KeyCode::Enter);
+        let jan = NaiveDate::from_ymd_opt(2024, 1, 31).unwrap();
+        let feb = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
+        let calendar = app.daily_calendar.as_ref().unwrap();
+        assert_eq!(calendar.selected, jan);
+        assert_eq!(calendar.status(jan), DayStatus::Exists);
+        press(&mut app, KeyCode::PageDown);
+        assert_eq!(app.daily_calendar.as_ref().unwrap().selected, feb);
+        assert_eq!(
+            app.daily_calendar.as_ref().unwrap().status(feb),
+            DayStatus::Missing
+        );
+        assert!(!app.root.join("Daily/2024/02").exists());
+        // Render the normal grid and compact fallback without changing buffers.
+        for (width, height) in [(80, 24), (30, 8)] {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| app.draw(frame)).unwrap();
+            if width == 80 {
+                let buffer = terminal.backend().buffer();
+                assert!((0..height).any(|y| {
+                    let row: String = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+                    row.contains("February 2024")
+                }));
+            }
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join("Daily/2024/02/2024-02-29.md")
+        );
+        assert_eq!(app.editor.len(), 2);
+        type_text(&mut app, ":daily calendar");
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('['));
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Right);
+        assert_eq!(app.daily_calendar.as_ref().unwrap().selected, jan);
+        press(&mut app, KeyCode::Enter);
+        let note = app.editor.as_ref().unwrap();
+        assert_eq!(note.path, original);
+        assert!(note.is_dirty());
+        assert_eq!(note.state.lines.to_string(), edited);
+        assert_eq!(app.editor.len(), 2);
+    }
+
+    #[test]
+    fn daily_navigation_is_relative_to_open_note() {
+        let (_dir, mut app) = fixture();
+        app.snippets_dir = app.root.join("unused-snippets");
+        type_text(&mut app, ":daily prev");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.editor.is_none());
+        type_text(&mut app, ":daily 2024-03-01");
+        press(&mut app, KeyCode::Enter);
+        type_text(&mut app, ":daily prev");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join("Daily/2024/02/2024-02-29.md")
+        );
+        type_text(&mut app, ":daily next");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join("Daily/2024/03/2024-03-01.md")
+        );
+        assert_eq!(app.editor.len(), 2);
+    }
+
+    #[test]
+    fn daily_from_palette_and_relative_commands() {
+        let (_dir, mut app) = fixture();
+        press(&mut app, KeyCode::F(8));
+        type_text(&mut app, "daily");
+        press(&mut app, KeyCode::Enter);
+        let today = chrono::Local::now().date_naive();
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join(today.format("Daily/%Y/%m/%F.md").to_string())
+        );
+        for (argument, date) in [
+            ("yesterday", today.pred_opt().unwrap()),
+            ("tomorrow", today.succ_opt().unwrap()),
+        ] {
+            type_text(&mut app, &format!(":daily {argument}"));
+            press(&mut app, KeyCode::Enter);
+            assert_eq!(
+                app.editor.as_ref().unwrap().path,
+                app.root.join(date.format("Daily/%Y/%m/%F.md").to_string())
+            );
+        }
+        type_text(&mut app, ":daily");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.len(), 3);
     }
 
     #[test]

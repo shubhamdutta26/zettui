@@ -11,11 +11,16 @@ Open a note, press Esc to enter Normal mode, type `:` followed by a command,
 and press Enter in the floating window. Esc cancels, Backspace edits and Ctrl+U clears the command. Commands are
 case-sensitive, with surrounding whitespace trimmed. This reference covers
 the fixed application command spellings (including aliases). These are the fixed
-commands in `Command::from_ex` plus the parameterized width command in
+commands in `Command::from_ex`, daily note commands, plus the parameterized width command in
 `Writing::command`, plus the parameterized insertion commands below. There is no arbitrary shell execution through Ex.
 
 | Command | Action |
 | --- | --- |
+| `:daily` / `:daily today` | Open or create today’s note (also in the browser and F8). |
+| `:daily yesterday` / `:daily tomorrow` | Open or create a relative daily note. |
+| `:daily YYYY-MM-DD` | Open or create a specific date’s note. |
+| `:daily prev` / `:daily next` | Open or create the previous/next day relative to the active daily note. |
+| `:daily calendar` | Open the interactive daily notes calendar (also available in the browser and F8). |
 | `:w` | Save active note (refuses unsafe overwrite). |
 | `:graph` | Open the saved workspace knowledge graph. |
 | `:graph local` | Open the graph around the current saved Markdown note. |

@@ -21,6 +21,7 @@ pub(crate) struct StartupOptions {
     pub(crate) writing: focus::Writing,
     pub(crate) writing_goals: zettui::analytics::Goals,
     pub(crate) statistics_sync: crate::config::StatisticsSyncSettings,
+    pub(crate) daily_notes: crate::daily_notes::Settings,
     pub(crate) markdown_settings: markdown::MarkdownSettings,
     pub(crate) export_settings: crate::document_export::Settings,
     pub(crate) session_settings: crate::session::Settings,
@@ -140,6 +141,7 @@ fn theme_choice(config: &Config, override_name: Option<&str>) -> io::Result<Them
 }
 
 fn check_config(config: &Config) -> io::Result<()> {
+    config.daily_notes.validate()?;
     config.browser_width()?;
     config.panels()?;
     config.auto_themes()?;
@@ -207,6 +209,7 @@ pub(crate) fn arguments() -> io::Result<StartupOptions> {
         },
         writing_goals: config.writing_goals,
         statistics_sync: config.statistics.sync,
+        daily_notes: config.daily_notes,
         markdown_settings: config.markdown,
         export_settings: config.export,
         session_settings: config.session,
