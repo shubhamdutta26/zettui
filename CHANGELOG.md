@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.6 — Daily Notes
+
+- Create or reopen ordinary Markdown daily notes from the browser or Normal-mode editor using `:daily`, relative dates or an ISO date.
+- Configure workspace-relative folders and filenames; customize daily templates using date variables and existing snippet macros.
+- Assign stable date-derived Zettelkasten IDs to new daily notes; preserve existing files and unsaved buffers.
+- Navigate adjacent dates with `:daily prev` and `:daily next`, and link existing daily notes through the standard wiki-link system.
+- Browse a theme-aware keyboard-driven monthly calendar with existing-note markers, date selection and refresh. Browsing does not create notes.
+- Integrate with backlinks, the saved knowledge graph and writing analytics; creation/navigation do not count as writing activity.
+- Validate daily paths and templates before creation, and prioritize today's note for exact `daily` palette searches.
+- Add regression tests and a [daily notes tutorial](docs/DAILY-NOTES.md). No new dependencies.
+
+See the [v0.8.6 release checklist](docs/RELEASE-CHECKLIST-0.8.6.md) for validation requirements.
+
 ## 0.8.5 — Editor & Navigation Refinements
 
 - Conceal matched inline Markdown markers in previews and inactive editor lines, with no reserved cells and source visible on the active line.

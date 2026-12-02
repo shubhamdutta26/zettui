@@ -1,4 +1,4 @@
-# Daily notes validation (v0.8.6 development)
+# Daily notes validation (v0.8.6)
 
 Run the automated checks before merging the daily-notes feature:
 

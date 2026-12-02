@@ -6,16 +6,16 @@ Wiki links support plain notes (`[[Note]]`), headings (`[[Note#Heading]]`) and
 explicit block IDs (`[[Note#^block-id]]`). Press `#` or `Tab` in the note picker
 to select an anchor, or Enter to link the entire note.
 
-## Daily notes (v0.8.6 development)
+## Daily notes (v0.8.6)
 
 Use `:daily`, `:daily yesterday`, `:daily tomorrow` or `:daily YYYY-MM-DD`
-from the browser or Normal-mode editor. F8 also opens today's note. Notes are
+from the browser or Normal-mode editor. F8 → **Open today's daily note** also opens today's note. Notes are
 ordinary Markdown files with configurable date-based paths and are never
 overwritten by the command. New daily notes have stable IDs, customizable
 snippet templates and adjacent-day navigation (`:daily prev`, `:daily next`).
 Open `:daily calendar` or F8 → **Daily notes calendar** for a keyboard-driven
 monthly picker with existing-note markers.
-See [daily notes](docs/USER-GUIDE.md#daily-notes-v086-development).
+See the [daily notes tutorial](docs/DAILY-NOTES.md).
 
 ## Interactive knowledge graph (v0.8.3)
 
@@ -42,11 +42,10 @@ See the [user guide](docs/USER-GUIDE.md) and [keyboard shortcuts](docs/KEYBINDIN
 
 ## Installation
 
-Zettui **v0.8.5 — Editor & Navigation Refinements** adds cursor-aware,
-zero-width Markdown concealment, YAML title labels, improved directory
-restoration and opt-in shared-directory writing statistics synchronization.
+Zettui **v0.8.6 — Daily Notes** adds date-based Markdown notes, customizable
+templates, stable daily IDs, adjacent-day navigation and an interactive calendar.
 See the [changelog](CHANGELOG.md) and
-[release checklist](docs/RELEASE-CHECKLIST-0.8.5.md). COSMIC and physical
+[release checklist](docs/RELEASE-CHECKLIST-0.8.6.md). COSMIC and physical
 multi-computer statistics checks remain unverified unless retested.
 
 Download Linux releases from [GitHub Releases](https://github.com/shubhamdutta26/zettui/releases) (portable x86-64 archive, `.deb` for Debian/Ubuntu, `.rpm` for Fedora, or `PKGBUILD` for Arch/Omarchy), or build from source with a compatible Rust toolchain:
@@ -174,6 +173,7 @@ See [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md) for the full command re
 ## Documentation
 
 - [User guide](docs/USER-GUIDE.md)
+- [Daily notes tutorial](docs/DAILY-NOTES.md)
 - [Note linking tutorial](docs/NOTE-LINKING.md)
 - [Knowledge graph](docs/KNOWLEDGE-GRAPH.md)
 - [Buffers and Sessions](docs/BUFFERS-AND-SESSIONS.md)

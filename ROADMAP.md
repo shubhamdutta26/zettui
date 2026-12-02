@@ -34,6 +34,7 @@ Versions identify development milestones; not all have a separate published rele
 | 0.8.2 | Command & Editing Enhancements: floating Ex window, Markdown links/images, chemistry notation and export, Lorem ipsum, fenced code blocks |
 | 0.8.3 | Interactive Knowledge Graph: global/local views, folder/tag filters, note navigation, Elastic animation, large-graph rendering and layout caching |
 | 0.8.4 | Graphical Writing Analytics & Editor Enhancements: GTK/WebKit dashboard, mouse cursor positioning, auto-pairing, directory previews, heading and block links |
+| 0.8.5 | Editor & Navigation Refinements: compact Markdown concealment, YAML titles, directory persistence and shared-directory statistics sync |
 
 Historical release validation is tracked in the [v0.7.15](docs/RELEASE-CHECKLIST-0.7.15.md) and [v0.8.0](docs/RELEASE-CHECKLIST-0.8.0.md) checklists. COSMIC and physical multi-computer statistics exchange remain manually unverified.
 
@@ -41,15 +42,15 @@ Historical release validation is tracked in the [v0.7.15](docs/RELEASE-CHECKLIST
 
 | Version | Features |
 | --- | --- |
-| 0.8.5 | Editor & Navigation Refinements: compact Markdown concealment, YAML titles, directory persistence and shared-directory statistics sync |
+| 0.8.6 | Daily Notes: configurable date paths and templates, stable IDs, date navigation, interactive calendar and integration |
 
-See [release checklist](docs/RELEASE-CHECKLIST-0.8.5.md) before tagging.
+See [release checklist](docs/RELEASE-CHECKLIST-0.8.6.md) before tagging.
 
 ## Planned
 
 | Milestone | Possible work |
 | --- | --- |
-| 0.8.6 | Planned: Markdown/YAML/code folding, tables, daily notes, Zettelkasten ID insertion, admonition rendering |
+| 0.8.x | Markdown/YAML/code folding, table insertion and editing, general Zettelkasten ID insertion, admonition rendering |
 | 0.8.x | Search highlighting, ranked results, faster indexing, optional inline hashtag index |
 | 0.9.x | Link-aware rename/move and broken-link reports |
 | Later | In-editor snippet tab stops, ARM64 packages, configurable ZKN IDs |

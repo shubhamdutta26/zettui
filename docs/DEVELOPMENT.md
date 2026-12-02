@@ -25,9 +25,9 @@ Keep comments focused on invariants, edge cases and design decisions. Historical
 
 For the Intelligent Navigation integration and terminal smoke tests, see [Navigation regression checklist](NAVIGATION-TESTS.md). Use it for navigation regressions in subsequent releases as well. See also the [v0.7.13](RELEASE-CHECKLIST-0.7.13.md) and [v0.7.14](RELEASE-CHECKLIST-0.7.14.md) checklists for historical and reusable test procedures. Multi-computer statistics exchange remains manually unverified on separate physical computers.
 
-For the daily-notes development branch, also run the [daily notes validation checklist](DAILY-NOTES-VALIDATION.md).
+For daily-note changes, also run the [daily notes validation checklist](DAILY-NOTES-VALIDATION.md).
 
-For the current release, run the [v0.8.5 release checklist](RELEASE-CHECKLIST-0.8.5.md), including graph-cache and graphical analytics browser tests and manual GTK/WebKit checks. The [v0.8.3](RELEASE-CHECKLIST-0.8.3.md) checklist remains a graph regression reference. The [v0.8.2](RELEASE-CHECKLIST-0.8.2.md) checklist remains a regression reference. The [v0.8.1](RELEASE-CHECKLIST-0.8.1.md) and [v0.8.0](RELEASE-CHECKLIST-0.8.0.md) checklists remain historical references.
+For the current release, run the [v0.8.6 release checklist](RELEASE-CHECKLIST-0.8.6.md), including graph-cache and graphical analytics browser tests and manual GTK/WebKit checks. The [v0.8.3](RELEASE-CHECKLIST-0.8.3.md) checklist remains a graph regression reference. The [v0.8.2](RELEASE-CHECKLIST-0.8.2.md) checklist remains a regression reference. The [v0.8.1](RELEASE-CHECKLIST-0.8.1.md) and [v0.8.0](RELEASE-CHECKLIST-0.8.0.md) checklists remain historical references.
 
 For the headless analytics browser test, install test-only dependencies in a virtual environment:
 

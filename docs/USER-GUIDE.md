@@ -42,7 +42,7 @@ Only context-appropriate commands are offered. Trash still requires confirmation
 
 Heading navigation recognizes top-level ATX headings (`#` through `######`), not Setext or list/blockquote headings. It ignores YAML frontmatter, fenced and indented code, multiline HTML comments and standalone display math. See [keyboard shortcuts](KEYBINDINGS.md) for all navigation bindings.
 
-## Daily notes (v0.8.6 development)
+## Daily notes
 
 From the file browser or a note in Normal mode, press `:` and enter `daily`,
 `daily yesterday`, `daily tomorrow`, or `daily 2026-12-01`. F8 → **Open today's
@@ -63,7 +63,7 @@ activity; edits count on the actual day of writing, not the note's date.
 Existing files (including Phase 1 notes without IDs) are never replaced or
 modified. To customize new daily notes, place `daily-note.md` in your configured
 snippets directory. See [daily notes settings](CONFIGURATION.md#daily-notes)
-for template variables.
+for template variables. See the [daily notes tutorial](DAILY-NOTES.md) for a complete setup example.
 
 Open `:daily calendar` or F8 → **Daily notes calendar**. It starts on the
 active daily note's date, or today if no daily note is active. The Monday-first
