@@ -114,7 +114,22 @@ impl Settings {
         } else {
             format!("{stem}.md")
         };
-        Ok(self.directory.join(folder).join(filename))
+        let relative = self.directory.join(folder).join(filename);
+        // These delimiters have meaning in wiki links and cannot be escaped
+        // by the current resolver. Validate the generated path, not templates.
+        if relative.components().any(|component| {
+            if let Component::Normal(name) = component {
+                name.to_str()
+                    .is_some_and(|name| name.contains(['#', '|', '[', ']']) || name.trim() != name)
+            } else {
+                false
+            }
+        }) {
+            return Err(invalid(
+                "Daily note paths cannot contain wiki-link delimiters or surrounding whitespace",
+            ));
+        }
+        Ok(relative)
     }
 }
 
@@ -254,6 +269,12 @@ pub(crate) fn open_or_create(
 ) -> io::Result<PathBuf> {
     settings.validate()?;
     let relative = settings.relative_path(date)?;
+    // Reopening an existing note must not depend on a readable template.
+    if note_exists(root, settings, date)? {
+        return Ok(root.join(&relative));
+    }
+    // Reject broken templates before making any new directories.
+    let contents = render_template(settings, date, snippets_dir)?;
     let folder = ensure_folder(
         root,
         relative
@@ -271,7 +292,7 @@ pub(crate) fn open_or_create(
     // Build the complete initial note in the destination directory before
     // publishing it. persist_noclobber protects another writer's new note.
     let mut temp = tempfile::NamedTempFile::new_in(&folder)?;
-    temp.write_all(render_template(settings, date, snippets_dir)?.as_bytes())?;
+    temp.write_all(contents.as_bytes())?;
     match temp.persist_noclobber(&target) {
         Ok(_) => Ok(target),
         Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
@@ -487,6 +508,118 @@ mod tests {
             }
             .validate()
             .is_err()
+        );
+    }
+
+    #[test]
+    fn invalid_template_does_not_create_folders_and_existing_note_can_reopen() {
+        let root = tempfile::tempdir().unwrap();
+        let snippets = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            template: "journal.md".into(),
+            ..Settings::default()
+        };
+        let date = day(2026, 12, 1);
+        let template = snippets.path().join("journal.md");
+        fs::write(&template, "---\nid: invalid\n---\n").unwrap();
+        assert!(super::open_or_create(root.path(), &settings, date, snippets.path()).is_err());
+        assert!(!root.path().join("Daily").exists());
+        fs::write(&template, "# {{date}}\n").unwrap();
+        let path = super::open_or_create(root.path(), &settings, date, snippets.path()).unwrap();
+        fs::remove_file(template).unwrap();
+        assert_eq!(
+            super::open_or_create(root.path(), &settings, date, snippets.path()).unwrap(),
+            path
+        );
+    }
+
+    #[test]
+    fn daily_paths_are_compatible_with_wiki_link_syntax() {
+        for directory in [
+            "Journal#archive",
+            "Journal|notes",
+            "Journal/[daily]",
+            "Journal ",
+        ] {
+            let settings = Settings {
+                directory: directory.into(),
+                ..Settings::default()
+            };
+            assert!(settings.validate().is_err(), "{directory}");
+        }
+        let settings = Settings {
+            filename_format: "%F#journal".into(),
+            ..Settings::default()
+        };
+        assert!(settings.validate().is_err());
+        let settings = Settings {
+            folder_format: "%Y/[%m]".into(),
+            ..Settings::default()
+        };
+        assert!(settings.validate().is_err());
+        let settings = Settings {
+            directory: "Daily Journal".into(),
+            ..Settings::default()
+        };
+        assert!(settings.validate().is_ok());
+    }
+
+    #[test]
+    fn daily_notes_integrate_with_backlinks_and_saved_graph() {
+        let root = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            directory: "Daily Journal".into(),
+            ..Settings::default()
+        };
+        let first = open_or_create(root.path(), &settings, day(2024, 2, 29)).unwrap();
+        let second_path = root.path().join("Daily Journal/2024/03/2024-03-01.md");
+        let index = crate::links::Index::build(root.path()).unwrap();
+        assert!(
+            index
+                .outgoing(&first)
+                .unwrap()
+                .iter()
+                .all(|item| item.target.is_none())
+        );
+        assert!(!second_path.exists());
+        let second = open_or_create(root.path(), &settings, day(2024, 3, 1)).unwrap();
+        assert_eq!(second, second_path);
+        let regular = root.path().join("Research.md");
+        fs::write(&regular, "[[20240229000000]]\n").unwrap();
+        let index = crate::links::Index::build(root.path()).unwrap();
+        assert_eq!(
+            index.wiki_target(&regular, "20240229000000"),
+            Some(first.clone())
+        );
+        assert!(
+            index
+                .outgoing(&first)
+                .unwrap()
+                .iter()
+                .any(|item| item.target.as_ref() == Some(&second))
+        );
+        let backlinks = index.backlinks(&first).unwrap();
+        assert!(
+            backlinks
+                .iter()
+                .any(|item| item.target.as_ref() == Some(&second))
+        );
+        assert!(
+            backlinks
+                .iter()
+                .any(|item| item.target.as_ref() == Some(&regular))
+        );
+        let graph = index.graph().unwrap();
+        let first_id = graph.node_id(&first).unwrap();
+        let second_id = graph.node_id(&second).unwrap();
+        let regular_id = graph.node_id(&regular).unwrap();
+        assert!(graph.neighbors(first_id).contains(&second_id));
+        assert!(graph.neighbors(first_id).contains(&regular_id));
+        assert!(
+            graph.nodes()[first_id]
+                .tags
+                .iter()
+                .any(|tag| tag == "daily")
         );
     }
 

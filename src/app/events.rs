@@ -298,6 +298,7 @@ mod tests {
     #[test]
     fn daily_commands_open_from_browser_and_keep_unsaved_buffers() {
         let (_dir, mut app) = fixture();
+        app.snippets_dir = app.root.join("unused-snippets");
         type_text(&mut app, ":daily 2026-12-01");
         press(&mut app, KeyCode::Enter);
         let first = app.root.join("Daily/2026/12/2026-12-01.md");
@@ -450,6 +451,7 @@ mod tests {
     #[test]
     fn daily_from_palette_and_relative_commands() {
         let (_dir, mut app) = fixture();
+        app.snippets_dir = app.root.join("unused-snippets");
         press(&mut app, KeyCode::F(8));
         type_text(&mut app, "daily");
         press(&mut app, KeyCode::Enter);
@@ -829,6 +831,59 @@ mod tests {
         );
         press(&mut app, KeyCode::F(8));
         assert!(app.command_palette.is_some());
+    }
+
+    #[test]
+    fn daily_note_creation_and_navigation_do_not_inflate_writing_statistics() {
+        let (dir, mut app) = fixture();
+        let state = dir.path().join("statistics.json");
+        app.snippets_dir = app.root.join("unused-snippets");
+        app.statistics = Some(zettui::writing_activity::Tracker::new(Some(state.clone())));
+        for command in [
+            ":daily 2024-02-29",
+            ":daily next",
+            ":daily prev",
+            ":daily calendar",
+        ] {
+            type_text(&mut app, command);
+            press(&mut app, KeyCode::Enter);
+        }
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.editor.as_ref().unwrap().path,
+            app.root.join("Daily/2024/03/2024-03-01.md")
+        );
+        app.statistics.as_mut().unwrap().flush().unwrap();
+        assert!(!state.exists());
+        assert!(
+            app.statistics
+                .as_ref()
+                .unwrap()
+                .daily_totals()
+                .unwrap()
+                .is_empty()
+        );
+
+        // Write two words on an empty line of a historical daily note.
+        let note = app.editor.as_mut().unwrap();
+        note.state.cursor = edtui::Index2::new(6, 0);
+        press(&mut app, KeyCode::Char('i'));
+        type_text(&mut app, "hello world");
+        press(&mut app, KeyCode::Esc);
+        type_text(&mut app, ":w");
+        press(&mut app, KeyCode::Enter);
+        type_text(&mut app, ":daily prev");
+        press(&mut app, KeyCode::Enter);
+        app.statistics.as_mut().unwrap().flush().unwrap();
+        let totals = zettui::statistics::Store::new(state)
+            .load()
+            .unwrap()
+            .daily_totals()
+            .unwrap();
+        assert_eq!(totals.values().map(|a| a.words_added).sum::<u64>(), 2);
+        assert_eq!(totals.values().map(|a| a.characters_added).sum::<u64>(), 11);
+        assert!(!totals.contains_key(&chrono::NaiveDate::from_ymd_opt(2024, 3, 1).unwrap()));
     }
 
     #[test]

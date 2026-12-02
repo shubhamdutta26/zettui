@@ -42,7 +42,7 @@ Only context-appropriate commands are offered. Trash still requires confirmation
 
 Heading navigation recognizes top-level ATX headings (`#` through `######`), not Setext or list/blockquote headings. It ignores YAML frontmatter, fenced and indented code, multiline HTML comments and standalone display math. See [keyboard shortcuts](KEYBINDINGS.md) for all navigation bindings.
 
-## Daily notes (v0.8.6 development, Phase 3)
+## Daily notes (v0.8.6 development)
 
 From the file browser or a note in Normal mode, press `:` and enter `daily`,
 `daily yesterday`, `daily tomorrow`, or `daily 2026-12-01`. F8 → **Open today's
@@ -55,7 +55,11 @@ heading, YAML title, date, ID and daily tag, plus Tasks, Notes and Reflections.
 Use `:daily prev` and `:daily next` from an open daily note to move one day
 relative to that note (creating it if missing). `yesterday` and `tomorrow`
 remain relative to today. The default template also includes adjacent-day wiki
-links; these open existing notes, while the Ex commands can create missing ones.
+links; these open existing notes (Ctrl+O to show outgoing links, Ctrl+B for
+backlinks), while the Ex commands can create missing ones. Daily notes also
+appear in the saved knowledge graph and YAML tag search. Creating notes from
+templates, browsing the calendar and switching dates do not count as writing
+activity; edits count on the actual day of writing, not the note's date.
 Existing files (including Phase 1 notes without IDs) are never replaced or
 modified. To customize new daily notes, place `daily-note.md` in your configured
 snippets directory. See [daily notes settings](CONFIGURATION.md#daily-notes)

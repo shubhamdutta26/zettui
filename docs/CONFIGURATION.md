@@ -279,11 +279,15 @@ unless already present. The date formats support `%Y` (four-digit year),
 (month name), and `%%` (literal percent). The combined folder and filename
 formats must include `%Y`, `%m` and `%d` (or `%F`) to distinguish each date.
 Absolute paths, parent traversal, `.git` and symlink targets are rejected.
+Daily note path components must not contain wiki-link delimiters (`#`, `|`,
+`[`, `]`) or leading/trailing whitespace. Spaces within a name are fine.
+Use visible directories if you want daily notes indexed by the knowledge graph
+and wiki links; the existing link index skips hidden folders.
 Changing the directory or formats does not migrate existing notes.
 `template` is a filename in `[workspace].snippets_dir` (normally
 `~/.config/zettui/snippets`). If `daily-note.md` is absent, a built-in template
 is used; `template = ""` always uses the built-in template. Other missing
-or invalid templates report an error without creating a note. Templates are
+or invalid templates report an error without creating a note or date folders. Templates are
 read on each new note creation; existing notes are never changed.
 
 Daily templates support `{{date}}`, `{{weekday}}`, `{{id}}`, `{{yesterday}}`,

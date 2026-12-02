@@ -15,7 +15,7 @@ overwritten by the command. New daily notes have stable IDs, customizable
 snippet templates and adjacent-day navigation (`:daily prev`, `:daily next`).
 Open `:daily calendar` or F8 → **Daily notes calendar** for a keyboard-driven
 monthly picker with existing-note markers.
-See [daily notes](docs/USER-GUIDE.md#daily-notes-v086-development-phase-3).
+See [daily notes](docs/USER-GUIDE.md#daily-notes-v086-development).
 
 ## Interactive knowledge graph (v0.8.3)
 
