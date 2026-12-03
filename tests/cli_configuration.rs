@@ -10,6 +10,7 @@ fn cli(home: &Path, args: &[&str]) -> Output {
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_DATA_HOME", home.join("data"))
         .args(args)
         .output()
         .unwrap()
@@ -87,11 +88,6 @@ fn missing_option_values_fail_before_config_or_statistics_are_loaded() {
     for (args, expected) in [
         (&["--theme", "--version"][..], "--theme requires"),
         (&["--bibliography", "--help"][..], "--bibliography requires"),
-        (&["--stats-export", "--help"][..], "--stats-export requires"),
-        (
-            &["--stats-import", "--version"][..],
-            "--stats-import requires",
-        ),
     ] {
         let output = cli(temp.path(), args);
         assert!(!output.status.success(), "{args:?}");
@@ -99,4 +95,23 @@ fn missing_option_values_fail_before_config_or_statistics_are_loaded() {
     }
     assert!(!temp.path().join("--help").exists());
     assert!(!temp.path().join("state").exists());
+}
+
+#[test]
+fn stats_path_is_read_only_and_does_not_load_configuration() {
+    let temp = tempfile::tempdir().unwrap();
+    write_config(temp.path(), "invalid toml [");
+    let output = cli(temp.path(), &["--stats-path"]);
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        temp.path().join("data/zettui/stats.json").to_str().unwrap()
+    );
+    assert!(!temp.path().join("data").exists());
+    assert!(
+        !cli(temp.path(), &["--stats-path", "extra"])
+            .status
+            .success()
+    );
+    assert!(!cli(temp.path(), &["--stats-sync"]).status.success());
 }

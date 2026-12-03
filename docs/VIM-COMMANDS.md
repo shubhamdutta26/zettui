@@ -54,7 +54,6 @@ commands in `Command::from_ex`, daily note commands, plus the parameterized widt
 | `:headings` | Fuzzy-search headings in current Markdown note. |
 | `:commands` | Open global command palette. |
 | `:analytics`, `:stats` | Open writing analytics dashboard. |
-| `:stats-sync` | Merge and publish writing statistics in the configured shared directory. |
 | `:zen` | Toggle Zen. |
 | `:focus` | Toggle Focus mode. |
 | `:focus off` | Disable Focus mode. |

@@ -152,7 +152,6 @@ Dashboard navigation keys apply in the separate GTK/WebKit window.
 | Key | Action |
 | --- | --- |
 | `F10`, `:analytics`, `:stats` | Open writing analytics (`F8` palette also available) |
-| `:stats-sync` / F8 Sync writing statistics | Merge and publish snapshots in the main terminal (when enabled) |
 | `Tab` / `Shift+Tab`, `1`–`3` | Cycle views / choose Overview, Month, Year |
 | `j` / `k`, Up / Down | Scroll overview or move calendar by week |
 | `h` / `l`, Left / Right | Move calendar by day |

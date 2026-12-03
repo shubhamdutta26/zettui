@@ -1,408 +1,124 @@
-# Writing analytics (graphical since v0.8.4)
+# Writing analytics and single-file synchronization
 
-## Quick reference
+Zettui records editing activity across all workspaces in one JSON file. Open the graphical dashboard with `F10`, `:analytics`, `:stats`, or the F8 command palette. The GTK/WebKit companion runtime is shared with the knowledge graph; recording does not require the graphical runtime.
 
-- Open the dashboard: `F10`, `:analytics`, `:stats` or the command palette.
-- Cycle themes inside any dashboard view: `Ctrl+G` (session only).
-- Shared-directory sync (opt-in): `zettui --stats-sync` or `:stats-sync`.
-- Exchange snapshots: `zettui --stats-export FILE` and `zettui --stats-import FILE`.
-- Migrate Zettlr: `zettui --stats-import-zettlr "$HOME/.config/Zettlr/stats.json" desktop`.
-- Inspect the local identity: `zettui --stats-device-id`.
+## Storage and format
 
-Keep independent live state on each installation. Physical multi-computer
-exchange remains untested by the maintainer. The implementation history and
-validation procedures below are organized by writing-analytics development phase,
-not by the later codebase-maintenance phases.
+Run `zettui --stats-path` to print the live file path without creating anything or loading configuration. The default is `~/.local/share/zettui/stats.json`; an absolute `$XDG_DATA_HOME` overrides `~/.local/share`. Sessions still use XDG state.
 
-## Shared-directory sync
-
-Zettui can merge snapshots from an existing shared directory and publish one
-`<device-id>.json` snapshot per installation. The directory can be a symlink
-managed by GNU Stow. Each snapshot contains all known device histories, and
-repeated imports are duplicate-safe. The live state and its lock stay local.
-
-```toml
-[statistics.sync]
-enabled = true
-directory = "~/.local/share/zettui-sync"
-import_on_startup = true
-export_on_exit = true
-```
-
-Sync is disabled by default. When enabled, startup imports only, clean exit
-flushes local edits and merges peers before publishing, and `:stats-sync`
-(F8: Sync writing statistics) explicitly does both. `zettui --stats-sync`
-reads the configuration and exchanges persisted data without opening the TUI;
-close other editor processes first to include any buffered edits. Refresh an
-already-open graphical dashboard with `r` after manual sync.
-
-Each exchange validates all device-named files before committing merged local
-state. Unrelated filenames are ignored; device-named symlinks, non-regular files,
-malformed snapshots, ID/filename mismatches and detected conflicts abort the
-exchange. Unchanged snapshots are not rewritten. Publication is atomic and
-only replaces the current device's snapshot. If publication fails, the merged
-local history is retained; retry after fixing the directory. Errors during
-automatic sync are reported without preventing ordinary editing or clean exit.
-The directory must already exist; do not set it to the live state directory.
-
-### GitHub and Stow example
-
-Use a **private** dotfiles repo (writing dates and counts are personal data).
-On the first computer, assuming `~/dotfiles` is already a Git repository:
-
-```sh
-cd ~/dotfiles
-mkdir -p zettui-sync/.local/share/zettui-sync
-# Track the empty folder so other clones have it before the first export.
-touch zettui-sync/.local/share/zettui-sync/.gitkeep
-stow -t "$HOME" zettui-sync
-```
-
-Set the TOML configuration above. Close Zettui, then:
-
-```sh
-zettui --stats-sync
-git add zettui-sync/.local/share/zettui-sync
-git commit -m "Initialize Zettui statistics sync"
-git push
-```
-
-On the second computer, pull the dotfiles repo, run the same Stow command,
-configure Zettui, and run `zettui --stats-sync`. Verify that
-`zettui --stats-device-id` differs on the two computers. For daily use, pull
-before opening the editor; after closing it, stage, commit and push updated
-snapshots. A clean working tree is recommended before pulling. If a push is
-rejected because a peer has pushed first, pull/rebase, resolve any unrelated
-Git conflicts, run sync again and retry. Never force-push to resolve statistics
-conflicts. Native sync never performs Git, network or background operations.
-Syncthing or another transport can be used instead with the same directory.
-
-Back up the original live files before enabling on multiple computers. Never
-copy or Stow the live `statistics.json` or share a device identity. The new
-integration tests use isolated state directories; physical multi-PC testing
-is still required.
-
-## Phase 1: statistics engine
-
-The standalone `zettui::statistics` library module provides local, installation-wide
-storage independent of notes, buffers, sessions, and workspaces. Phase 2 connects it to the terminal application; a launch without
-writing still does not create statistics unless shared-directory sync is enabled.
-
-- State: `$XDG_STATE_HOME/zettui/statistics.json` or
-  `~/.local/state/zettui/statistics.json` when no absolute XDG state path is set.
-- Schema version: `1`. Each installation generates a random 128-bit identifier
-  on initialization, and keeps its own cumulative counters by local calendar day.
-- Four unsigned counters: words added, words deleted, characters added, characters
-  deleted. Deletions never subtract from the addition counters. A zero delta does
-  not create a day. Phase 2 defines edit counting below.
-- `Store::load` initializes missing state; `Store::record` adds a delta and persists
-  it under an advisory lock. `Statistics::daily_totals` sums devices by date.
-- A separate `statistics.json.lock` file serializes read-modify-write operations
-  between cooperating local Zettui processes. Do not delete it while in use.
-- Writes use a synced temporary file and atomic replacement in the same directory.
-  Invalid data, unsupported versions, oversized files and counter overflow are
-  errors; existing data is not silently reset. This protects against interrupted
-  writes, but does not promise persistence of the last rename across power loss.
-- No document paths, note text, hostnames or hardware IDs are stored.
-
-Illustrative state (not written until the engine is called):
+A new file is created on the first recorded edit. Its base format matches Zettlr's daily maps:
 
 ```json
 {
-  "version": 1,
-  "local_device_id": "0123456789abcdef0123456789abcdef",
-  "devices": {
-    "0123456789abcdef0123456789abcdef": {
-      "2026-11-26": {
-        "words_added": 150,
-        "words_deleted": 10,
-        "characters_added": 900,
-        "characters_deleted": 60
-      }
-    }
-  }
+  "wordCount": {"2026-11-24": 100},
+  "charCount": {"2026-11-24": 560},
+  "pomodoros": {},
+  "wordsDeleted": {"2026-11-24": 5},
+  "charactersDeleted": {"2026-11-24": 23}
 }
 ```
 
-Export/import preserves device identities and merges cumulative counters
-by source and date rather than adding the same snapshot twice. Do not use a shared
-or copied live statistics file as the state of multiple active installations:
-that would reuse one device identity. See Phase 5 below. Legacy Zettlr history uses separate, named sources; see Phase 6 below.
+The last two maps are optional Zettui extensions to retain deletion analytics. Dates are local calendar dates in ISO format. The word/character maps track gross additions, not net document length. Pomodoro entries from a copied Zettlr file are preserved; Zettui does not track Pomodoro sessions. The extended format has not been tested for round-trip compatibility with Zettlr itself. Do not point both applications at the same live file.
 
-## Phase 1 verification
+The tracker accumulates edit deltas, flushes approximately every two seconds and on graceful exit, and includes pending edits in the dashboard. A separate advisory lock serializes writes by local Zettui processes. A synced temporary file is atomically renamed over the resolved destination, preserving file or directory symlinks. A corrupt file or dangling file symlink is an error, not a reason to silently reset history. If the warning persists, keep Zettui open while repairing the destination so pending edits can be retried.
 
-```sh
-cargo test --locked --lib statistics::tests
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-```
+## Dashboard and goals
 
-The tests exercise state creation, stable device identity, daily accumulation,
-reopening, multiple-device totals, zero activity, invalid-state protection,
-overflow protection, concurrent updates, and XDG paths.
-
-## Phase 2: editor activity and automatic persistence
-
-The application enables a tracker after startup session restoration. It compares
-active buffer text before and after routed keyboard events, only when the same
-note remains active. Opening, switching, restoring, searching, saving and moving
-around notes do not create activity. Direct external changes do not count.
-
-Counting rules (also apply to undo/redo and editor paste commands):
-
-- Words: positive and negative changes in the whitespace-delimited token count,
-  matching the existing editor status bar. Adding letters to a word does not
-  create another word; splitting or joining a word changes the count. A same-word-
-  count replacement records character changes but zero word changes.
-- Characters: Unicode scalar values, including spaces and line breaks; common
-  prefix/suffix are excluded to estimate the changed span. Disjoint changes in
-  one editor action may count the intervening unchanged characters as part of
-  the replacement. This is not a full diff or a grapheme-cluster count.
-- Undo/redo and user-accepted insertions (citations, wiki links, snippets and
-  paste through the existing editor key handling) are visible edits, not special
-  cases. Undoing a deletion or redoing an insertion can add to gross additions.
-  Separate terminal bracketed-paste events are not newly supported in this phase.
-- All editable text counts, including Markdown syntax and YAML. Activity measures
-  work performed in the editor, not newly authored prose or saved note length.
-  Discarding an unsaved note does not erase recorded writing activity.
-
-Deltas are assigned to the local date when the edit occurs and accumulated in
-memory. The event loop attempts to persist a batch every two seconds (also when
-idle); on graceful exit it flushes again, even if the terminal loop returns an
-I/O error. Each batch commits all dates under one lock, preventing partial batch
-replays. A successful save clears pending counters. On failure, the footer shows
-`Stats unsaved`, and the tracker retries without discarding pending activity.
-Note saving and editing are unaffected by ordinary statistics file errors. A
-persistent save failure is reported on exit. A crash, forced termination, or
-exit while persistence is failing may lose the pending in-memory activity.
-
-State remains installation-wide and is not created until the first tracked edit
-is flushed. No note text or filename is persisted. The analytics dashboard and
-writing-goal settings are described below. No new dependencies or
-schema/version changes are required.
-
-### Phase 2 verification
-
-```sh
-cargo test --locked --lib
-cargo test --locked statistics_track_edits_not_navigation_search_or_save
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-```
-
-Manual check: launch with an isolated state directory, create an empty note,
-enter Insert mode and type `hello world`, then Backspace once and press Esc.
-Wait for at least two seconds. Inspect the state file: words added = 2,
-characters added = 11, characters deleted = 1, words deleted = 0. Saving,
-switching buffers, searching and quitting should not change those counts.
-Reopening Zettui and adding further text should accumulate activity rather than
-reset the device or the previous counters. Use an isolated test directory to
-avoid contaminating actual writing statistics.
-
-## Phase 3: analytics and writing goals
-
-`zettui::analytics` computes inclusive date-range summaries, calendar-day
-averages, writing-day counts and current/longest streaks. `Tracker::report`
-combines all saved devices with the local pending edits without forcing a save.
-Reading a missing state file returns an empty history and does not initialize
-an installation. Invalid state and aggregation overflow are reported as errors.
-
-Reports include today, Monday-start week to date, month to date, year to date
-and all time (first recorded date through today, or today for empty history).
-Future dates are excluded. Averages use all elapsed calendar days, including
-zero-activity days. A writing day contains a positive word or character addition;
-a deletion-only day does not extend a streak. A current streak can end yesterday
-if today has no additions yet. Longest streaks are historical through today.
-
-Optional goals are loaded at startup from the normal configuration:
+- Overview (`1`): today/week/month/year/all-time totals, daily averages, current and longest writing streaks, seven-day activity and writing goals.
+- Month (`2`): calendar and selected-day details. Year (`3`): yearly contribution heatmap.
+- `Tab` / `Shift+Tab` cycle views; `h`/`l` and `j`/`k` navigate; `[`/`]` change period; `t` returns to today; `r` refreshes; `Ctrl+G` cycles themes; `Esc` closes the window.
 
 ```toml
 [writing_goals]
-daily_words = 1000
-weekly_words = 5000
+daily_words = 500
+weekly_words = 2500
 ```
 
-Both default to zero (disabled independently). Targets are nonnegative integers.
-Goals measure gross word additions, including accepted insertions and undo/redo
-as described in Phase 2; deleted words do not reduce progress. The report includes
-actual words, target, remaining words, reached status and a capped percentage
-(floored at whole percent). Over-target writing remains visible in actual totals.
-Goals are configuration, not statistics data, and do not modify past records.
-The interactive display is described in Phase 4.
+Zero disables a goal. Weekly periods start Monday. A day with word or character additions counts toward a streak; deletion-only days do not. Averages include elapsed days with no activity. Undo/redo and accepted pasted or inserted text count as edits; navigation and saving alone do not. The dashboard uses the same normalized `Activity` model for persisted and pending counts, so charts, goals and totals use consistent data.
 
-### Phase 3 verification
+## Upgrade from device snapshots
 
-```sh
-cargo test --locked --lib analytics::tests
-cargo test --locked --lib writing_activity::tests
-cargo test --locked writing_goals_default_to_disabled_and_accept_independent_targets
+Close Zettui. Remove the entire obsolete `[statistics.sync]` section from `config.toml`, if present, including its keys. The older `--stats-export`, `--stats-import`, `--stats-import-zettlr`, `--stats-device-id`, `--stats-sync` and `:stats-sync` commands are removed. Disable any old sync scripts or timers. Old `~/.local/state/zettui/statistics.json` and snapshot directories are not read, converted, deleted or overwritten. Keep them as backups if needed. The new file starts empty unless you explicitly seed it with compatible history. No changes to note files or sessions are necessary.
+
+## Synchronize using Git and GNU Stow
+
+This workflow assumes one active computer at a time, with all editors closed before transferring the file. Zettui does not run Git automatically. Do not overwrite unsynchronized edits or force-push a conflicting history.
+
+### First computer (default XDG data location)
+
+If a new live `stats.json` already exists, move it into the package instead of creating an empty file; do not overwrite a populated file. With Zettui closed and a fresh destination:
+
+```bash
+cd ~/dotfiles
+mkdir -p zettui-stats/.local/share/zettui ~/.local/share/zettui
+stats=zettui-stats/.local/share/zettui/stats.json
+# Only seed an empty file if neither location has history yet.
+if [ ! -e "$stats" ] && [ ! -L "$stats" ]; then
+    if [ -f "$HOME/.local/share/zettui/stats.json" ] && [ ! -L "$HOME/.local/share/zettui/stats.json" ]; then
+        mv "$HOME/.local/share/zettui/stats.json" "$stats"
+    elif [ ! -e "$HOME/.local/share/zettui/stats.json" ] && [ ! -L "$HOME/.local/share/zettui/stats.json" ]; then
+        printf '%s\n' '{"wordCount":{},"charCount":{},"pomodoros":{}}' > "$stats"
+    fi
+fi
+stow --no-folding --ignore='stats\.json\.lock' -t "$HOME" zettui-stats
+readlink -f "$HOME/.local/share/zettui/stats.json"
+git add -- "$stats"
+git commit -m "Track Zettui writing statistics"
+git push
+```
+
+If both locations already contain different files, back up both and resolve which is authoritative before Stow; never use `--adopt` to overwrite history. If using a custom `XDG_DATA_HOME`, adjust the package/link target to match `zettui --stats-path`.
+
+Ignore the runtime lock in the dotfiles repository (add this line once to its root `.gitignore` and commit it):
+
+```gitignore
+zettui-stats/.local/share/zettui/stats.json.lock
+```
+
+Do not delete the lock while Zettui is running; it is local runtime metadata, not a second statistics file. Do not commit it. The `--ignore` option also prevents Stow from linking the lock as a separate file.
+
+### Other computers
+
+Close Zettui and ensure there is no conflicting live statistics file before running:
+
+```bash
+cd ~/dotfiles
+git pull --ff-only
+mkdir -p ~/.local/share/zettui
+stow --no-folding --ignore='stats\.json\.lock' -t "$HOME" zettui-stats
+```
+
+Check the resolved path and open Zettui. F10 should show the pulled history.
+
+### Daily workflow
+
+Before writing on a computer, close any other instance on any other computer and run `git pull --ff-only` in dotfiles. After writing, quit Zettui normally, then:
+
+```bash
+cd ~/dotfiles
+git add -- zettui-stats/.local/share/zettui/stats.json
+git commit -m "Update writing statistics"
+git push
+```
+
+Skip commit if there are no changes. Pull on the next computer before opening Zettui. If Git rejects the push or a pull would overwrite local changes, stop and preserve both histories. The new format does not merge independently edited histories; this is an intentional tradeoff for simplicity. Use a private repository if activity dates/counts are private.
+
+## Syncthing or manual transfer
+
+Synchronize the single JSON file (not its lock or temporary files), or copy it to the other computer's `zettui --stats-path` location while both editors are closed. Wait for transfer to finish before opening the next editor. Keep conflict copies and backups if simultaneous edits accidentally occur. Neither Git nor Syncthing performs a semantic merge of writing history.
+
+## Start with existing Zettlr history (optional)
+
+With both applications closed, copy Zettlr's `stats.json` to a new Zettui destination, or seed the Stow package with that copy before linking. Do not overwrite a populated Zettui file unless you intend to replace its history. No import command or source label is needed. Zettui reads the date maps directly; missing deletion counts are zero. Zettlr's counting semantics may differ from Zettui's gross edit counters.
+
+## Validation
+
+```bash
+cargo fmt --all
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked --test statistics_git_stow -- --ignored
+python3 -B scripts/test-analytics-web.py
 ```
 
-## Phase 4: interactive dashboard and calendar
-
-The read-only dashboard opens in a separate GTK 3 / WebKitGTK 4.1 window,
-using the same system Python GI runtime as the knowledge graph. See
-[Knowledge graph](KNOWLEDGE-GRAPH.md) for installation. The terminal remains
-usable; dashboard shortcuts apply when its window has focus. No server,
-network or new Rust dependency is required. Without the graphical runtime,
-Zettui reports an error and continues tracking edits.
-
-- Overview: daily/weekly goals, streaks, period totals, averages and seven-day chart.
-- Month: Monday-start calendar, activity shading and all four daily counters.
-- Year: Monday-start contribution heatmap with month labels and selected-day counters.
-- Tab / Shift+Tab or 1–3 switch views; h/l and j/k (or arrows) move by day/week.
-  In Overview, j/k or PageUp/PageDown scroll. Brackets or PageUp/PageDown move
-  months/years in calendar views. t/Home returns to today; r refreshes;
-  Ctrl+G cycles the session theme; Esc/q/F10 closes the window.
-
-Fixed bands: 0, 1–249, 250–499, 500–999, 1000+ words added. Character-only
-and deletion-only activity retain + and − markers. Future dates are disabled.
-The dashboard reads a consistent persisted/pending snapshot on open, refresh
-and local date change. Theme changes preserve the view and selected date.
-Read errors and persistence warnings are displayed, not converted to zeros.
-
-### Verification
-
-Run `cargo test --locked` and `cargo clippy --all-targets --locked -- -D warnings`.
-Open from browser and an unsaved note, test all shortcuts, resize, refresh after
-editing, cycle light/dark themes, and verify statistics and graph behavior.
-
-## Phase 5: multi-computer statistics exchange
-
-**Validation status (v0.7.15):** the maintainer has not yet tested this workflow
-on multiple physical computers. Automated tests simulate independent installations
-using isolated directories on one host. This is not evidence of real-world
-interoperability; keep original backups and use the physical-device checklist
-in [release validation](RELEASE-CHECKLIST-0.7.14.md).
-
-Transfer complete version-1 JSON snapshots with standalone terminal commands.
-They use the same installation-wide XDG state as the editor and do not load
-notes, configuration, or the TUI. They work even if the editor's configuration
-is invalid. During development, prefix each flag with `cargo run --locked --`
-instead of `zettui`.
-
-1. Close Zettui on computer A to flush pending writing activity. Export to a
-   new file: `zettui --stats-export ~/Downloads/stats-A.json`.
-2. Transfer the exported JSON to computer B (USB, file sharing or a cloud
-   folder). Import with `zettui --stats-import ~/Downloads/stats-A.json`.
-3. Close Zettui on B, export its combined snapshot to a new filename such as
-   `stats-B.json`, transfer it to A and import there. Both now know both histories.
-   Repeat with a new export after subsequent writing sessions.
-4. Open the dashboard (`F10`) to see combined totals. If a dashboard was already
-   open during an import, press `r` to refresh it.
-
-`zettui --stats-device-id` prints (or initializes) the persistent local identity.
-Each installation must have its own ID. A new installation can import an old
-backup without taking its old identity. Never copy a live `statistics.json`
-into the state directories of multiple actively writing installations, or point
-multiple computers at a shared live state directory. Divergent counters for a
-shared ID cannot generally be distinguished from old snapshots; the importer
-rejects detectable non-monotonic conflicts, but cannot detect all cloned IDs.
-If two computers have already shared an ID, stop and keep both original files
-before attempting recovery; automated conflict repair is not supported.
-
-For each device and date, a newer snapshot supersedes an older one only when
-all four cumulative counters are greater than or equal to the earlier values.
-Distinct devices are summed for analytics. An identical or older snapshot
-is a no-op; importing a third computer's merged snapshot also does not count
-previously known history twice. A mixture of increases and decreases for the
-same device/day is rejected. The local identity is always retained. Dates
-remain the local dates originally recorded by each device; no timezone
-conversion is applied.
-
-Imports validate the entire input and resulting daily totals before committing
-under the existing local advisory lock. Invalid JSON, unsupported schemas,
-invalid dates or identifiers, overflows and detected conflicts leave existing
-state unchanged. The source file is never modified. Exports include all known
-devices, use an atomic no-clobber write, and require an existing destination
-directory. An export or explicit device-ID query initializes missing local state.
-Both files use the existing 32 MiB limit. No note contents or paths are included;
-the files do contain writing dates, counts and pseudonymous device IDs.
-
-This is manual snapshot exchange, not continuous sync. A CLI export includes
-only persisted activity: edits still buffered in another process may be missing.
-Always exit the editor cleanly before exporting. Importing while an editor is
-open is safe for persisted and subsequent local edits (the same lock is used),
-but refresh the dashboard afterward. No changes to the UI or goal settings.
-Zettlr JSON has a different schema; use the dedicated migration command below.
-
-### Phase 5 verification
-
-```sh
-cargo test --locked --lib statistics::transfer::tests
-cargo test --locked --test statistics_transfer
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-```
-
-The tests exercise same-day aggregation, idempotency, old and new snapshots,
-three-device round trips, conflict/overflow/corrupt input protection, source
-preservation, no-clobber exports, concurrent local writes, and the standalone
-CLI using isolated state directories.
-
-## Phase 6: import historical Zettlr statistics
-
-Import the `stats.json` file from each independent Zettlr installation using
-an explicit, stable source label:
-
-```sh
-zettui --stats-import-zettlr ~/Downloads/stats-desktop.json desktop
-zettui --stats-import-zettlr ~/Downloads/stats-laptop.json laptop
-zettui --stats-import-zettlr ~/Downloads/stats-macbook.json macbook
-```
-
-During development use `cargo run --locked --` before the flags instead of
-`zettui`. The label is required, case-sensitive, and must consist of 1–48
-lowercase ASCII letters, digits, hyphens or underscores. Use the **same** label
-for all copies or later exports of one history, even on different computers.
-Use different labels only for genuinely independent histories. If a file was
-already combined from several computers, import it once with a single label
-instead of also importing the individual histories. Do not import overlapping
-or already-synchronized Zettlr histories as independent sources: their original
-provenance is not encoded in Zettlr's JSON and cannot be inferred reliably.
-Labels are included in exported snapshots; avoid personal or identifying names.
-
-The importer reads `wordCount` and `charCount` maps, checks canonical dates and
-nonnegative integer counters, and preserves the union of both date sets,
-including zero-count and character-only days. A missing count for a date is
-zero. Legacy values are mapped to added words and characters as reported by
-Zettlr; deletion counts are set to zero because they are unknown. These metrics
-are not necessarily identical to Zettui's native edit counters. `pomodoros`,
-targets, tags and dictionary data are not migrated. Historical dates are not
-shifted, and future dates, if present, are retained (the analytics layer filters
-future activity as before). Existing writing goals are not modified.
-
-Each source is stored as a distinct `zettlr:<label>` entry in the existing
-version-1 `devices` map, never as the local installation ID. This extends the
-allowed identifier format; Phase 5 development builds cannot read migrated
-snapshots, so upgrade all computers before exchanging them. Normal Zettui
-snapshots carry these sources and retain their identities. Reimporting an
-identical or older snapshot with the same label is a no-op; a later snapshot
-updates cumulative counts, and conflicting increases/decreases are rejected.
-A legacy correction that reduces counters is not applied automatically. Keep
-original files and do not try to bypass a conflict by changing the source label.
-The same transactional validation and locking as native imports apply. Source
-files are never modified. No changes to native device IDs, dependencies or UI.
-
-### Phase 6 verification
-
-```sh
-cargo test --locked --lib statistics::zettlr::tests
-cargo test --locked --test zettlr_migration
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-```
-
-To test without touching existing writing data, set `XDG_STATE_HOME` to an
-absolute temporary directory before running the migration or dashboard.
-
-## Phase 7: integration and release validation
-
-The `writing_analytics_integration` test combines the legacy import CLI, native
-edit tracking, pending and persisted activity, writing goals, streaks and
-round-trip snapshot merging using temporary independent state directories.
-Run `cargo test --locked --test writing_analytics_integration` and follow the
-[release checklist](RELEASE-CHECKLIST-0.7.14.md). Actual multi-computer testing
-remains pending; do not mark that check as passed based on simulated tests.
+Tests cover direct Zettlr-style reads, date-map accumulation, preserved Pomodoro entries, pending and persisted dashboard totals, malformed data and overflow protection, local concurrent writes, relative file and directory symlinks and a sequential two-computer file-copy simulation. The optional Git/Stow test also exercises real Stow links and Git pushes/pulls through a temporary local bare repository. For physical validation, write a known number of words on A, close/push, pull on B, compare F10, write again on B, close/push, pull on A and compare the combined count. Confirm the Stow symlink remains a symlink after writing.

@@ -42,11 +42,11 @@ See the [user guide](docs/USER-GUIDE.md) and [keyboard shortcuts](docs/KEYBINDIN
 
 ## Installation
 
-Zettui **v0.8.6 — Daily Notes** adds date-based Markdown notes, customizable
-templates, stable daily IDs, adjacent-day navigation and an interactive calendar.
-See the [changelog](CHANGELOG.md) and
-[release checklist](docs/RELEASE-CHECKLIST-0.8.6.md). COSMIC and physical
-multi-computer statistics checks remain unverified unless retested.
+Zettui **v0.8.7 — Single-file writing statistics** stores writing history in
+one Zettlr-style JSON file, supports Git/GNU Stow handoffs and retains the
+existing graphical analytics. No device snapshots or merge commands are needed.
+See the [changelog](CHANGELOG.md), [writing analytics guide](docs/WRITING-ANALYTICS.md)
+and [release checklist](docs/RELEASE-CHECKLIST-0.8.7.md).
 
 Download Linux releases from [GitHub Releases](https://github.com/shubhamdutta26/zettui/releases) (portable x86-64 archive, `.deb` for Debian/Ubuntu, `.rpm` for Fedora, or `PKGBUILD` for Arch/Omarchy), or build from source with a compatible Rust toolchain:
 
@@ -123,33 +123,14 @@ heatmap. `Tab` / `Shift+Tab` cycle views (`1` Overview, `2` Month, `3` Year),
 `h`/`l` move by day and `j`/`k` by week in calendar views (or scroll the Overview),
 `[`/`]` move periods, `t` returns to today, `r` refreshes, `Ctrl+G` cycles themes
 and `Esc` closes. Month and Year activity colors follow the active theme accent.
-Exchange writing history between computers using duplicate-safe snapshot merging:
-
-```bash
-zettui --stats-export ~/Downloads/writing-stats.json
-zettui --stats-import ~/Downloads/writing-stats.json
-zettui --stats-device-id
-```
-
-Exit the editor before exporting to include all pending edits. Keep each computer's
-live statistics file separate; exchange snapshots instead. Exports require a new
-filename and never replace an existing file.
-
-For opt-in shared-directory synchronization, configure `[statistics.sync]` and
-run `zettui --stats-sync` or `:stats-sync` (also in F8). Startup imports and clean
-exit merges/publishes by default when enabled. Git/Stow or another external
-transport transfers snapshots; Zettui never runs Git. See the
-[setup guide](docs/WRITING-ANALYTICS.md#shared-directory-sync).
-
-**Validation status:** multi-computer snapshot exchange has automated test coverage
-using isolated state directories, but the maintainer has not yet tested it on
-multiple physical computers. Keep backups of your original statistics and test
-with disposable state before relying on cross-computer exchange.
-
-Import legacy Zettlr history with `zettui --stats-import-zettlr FILE SOURCE`
-(e.g. `zettui --stats-import-zettlr "$HOME/.config/Zettlr/stats.json" desktop`). Reuse the same source label for the same history; never import
-a combined history alongside its original component files.
-See [Writing analytics](docs/WRITING-ANALYTICS.md) for configuration and details.
+Writing history is stored in one Zettlr-style `stats.json` at
+`~/.local/share/zettui/stats.json` (or `$XDG_DATA_HOME/zettui/stats.json`).
+Run `zettui --stats-path` to locate it. Use Git/Stow, Syncthing or manual copying
+while Zettui is closed, with only one computer writing at a time. Zettui follows
+Stow symlinks when saving. A copy of Zettlr's JSON can seed new history directly;
+optional deletion maps retain Zettui's full analytics. Remove the old
+`[statistics.sync]` section when upgrading. Old device histories remain untouched.
+See [Writing analytics](docs/WRITING-ANALYTICS.md) for setup and limitations.
 
 ## Buffers and Sessions
 

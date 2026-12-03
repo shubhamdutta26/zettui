@@ -54,12 +54,6 @@ show_hidden_folders = false # F9 toggles dot-prefixed folders; .git stays hidden
 daily_words = 0 # Disabled; set to a positive word target, e.g. 1000.
 weekly_words = 0 # Disabled; Monday-start week, e.g. 5000.
 
-[statistics.sync]
-enabled = false # Opt-in; never share the live state file.
-# directory = "~/.local/share/zettui-sync" # Create this folder first.
-import_on_startup = true
-export_on_exit = true # Also merges peers before publishing.
-
 [editor]
 line_numbers = true
 word_wrap = true # Visual wrapping only; never inserts line breaks.

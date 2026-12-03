@@ -19,7 +19,6 @@ impl App {
         match command {
             QuitAll | SaveQuitAll | WritingAnalytics | KnowledgeGraph | DailyNote
             | DailyCalendar => true,
-            SyncStatistics => self.statistics_sync.enabled,
             SearchText | SearchTags | ToggleFiles | TogglePreview | ToggleOutline
             | NarrowBrowser | WidenBrowser | NarrowOutline | WidenOutline | CycleTheme => true,
             LocalKnowledgeGraph => note.map_or_else(

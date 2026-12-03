@@ -46,7 +46,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// Combine the latest persisted device totals with unflushed local edits.
+    /// Combine the latest persisted daily totals with unflushed local edits.
     /// Read errors are propagated, not silently presented as empty history.
     pub fn daily_totals(&self) -> io::Result<BTreeMap<NaiveDate, Activity>> {
         let mut totals = match &self.store {
@@ -78,21 +78,8 @@ impl Tracker {
         self.warning.as_deref()
     }
 
-    /// Flush pending edits before reading or publishing shared snapshots.
-    pub fn sync_directory(
-        &mut self,
-        directory: &std::path::Path,
-        publish: bool,
-    ) -> io::Result<crate::statistics::SyncSummary> {
-        self.flush()?;
-        self.store
-            .as_ref()
-            .ok_or_else(|| io::Error::other("No absolute XDG_STATE_HOME or HOME"))?
-            .sync_directory(directory, publish)
-    }
-
     /// Called from the event loop even when idle. Failed attempts are throttled
-    /// too, so an unavailable state directory does not cause a busy loop.
+    /// too, so an unavailable data directory does not cause a busy loop.
     pub fn flush_if_due(&mut self) {
         if !self.pending.is_empty() && self.last_attempt.elapsed() >= FLUSH_INTERVAL {
             let _ = self.flush();
@@ -106,7 +93,7 @@ impl Tracker {
         }
         self.last_attempt = Instant::now();
         let result = self.store.as_ref().map_or_else(
-            || Err(io::Error::other("No absolute XDG_STATE_HOME or HOME")),
+            || Err(io::Error::other("No absolute XDG_DATA_HOME or HOME")),
             |store| store.record_batch(&self.pending).map(|_| ()),
         );
         match result {
@@ -135,7 +122,7 @@ mod tests {
     #[test]
     fn reports_include_pending_edits_without_double_counting_or_creating_state() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let goals = Goals {
             daily_words: 4,
             weekly_words: 10,
@@ -160,7 +147,7 @@ mod tests {
     #[test]
     fn no_changes_do_not_create_state() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let mut tracker = Tracker::new(Some(path.clone()));
         tracker.record_edit(day(25), "same", "same").unwrap();
         tracker.flush().unwrap();
@@ -170,7 +157,7 @@ mod tests {
     #[test]
     fn edits_on_both_sides_of_midnight_are_flushed_once() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let mut tracker = Tracker::new(Some(path.clone()));
         tracker.record_edit(day(25), "", "hello").unwrap();
         tracker
@@ -181,7 +168,7 @@ mod tests {
             .unwrap();
         tracker.flush().unwrap();
         tracker.flush().unwrap();
-        let totals = Store::new(path).load().unwrap().daily_totals().unwrap();
+        let totals = Store::new(path).daily_totals().unwrap();
         assert_eq!(totals[&day(25)].words_added, 1);
         assert_eq!(totals[&day(26)].words_added, 1);
         assert_eq!(totals[&day(26)].words_deleted, 1);
@@ -191,7 +178,7 @@ mod tests {
     #[test]
     fn periodic_flush_and_retry_preserve_pending_activity() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let mut tracker = Tracker::new(Some(path.clone()));
         tracker.record_edit(day(25), "", "hello").unwrap();
         fs::write(&path, "invalid data").unwrap();
@@ -205,7 +192,7 @@ mod tests {
         tracker.flush_if_due();
         assert!(tracker.warning().is_none());
         assert!(tracker.pending.is_empty());
-        let totals = Store::new(path).load().unwrap().daily_totals().unwrap();
+        let totals = Store::new(path).daily_totals().unwrap();
         assert_eq!(totals[&day(25)].words_added, 1);
     }
 }
