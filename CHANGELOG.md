@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.7 — Single-file writing statistics
+
+- Replace device snapshots and merge commands with one Zettlr-style `stats.json` in XDG data. Preserve deletion metrics and copied Pomodoro entries.
+- Resolve Stow symlinks before atomic replacement and lock the resolved target. Keep existing graphical analytics and goals.
+- Add `--stats-path`, remove obsolete sync configuration, update documentation and add single-file regression tests. Old statistics remain untouched; no migration is performed.
+- Add an isolated Git/GNU Stow handoff regression and run graphical analytics smoke tests in CI. See the [v0.8.7 release checklist](docs/RELEASE-CHECKLIST-0.8.7.md).
+
 ## 0.8.6 — Daily Notes
 
 - Create or reopen ordinary Markdown daily notes from the browser or Normal-mode editor using `:daily`, relative dates or an ISO date.

@@ -1,6 +1,6 @@
 # Architecture
 
-`main.rs` declares binary modules, handles standalone statistics CLI commands via `statistics_cli::run`, and otherwise delegates startup to `app::start`. `lib.rs` exposes the analytics, statistics and writing-activity engines used by the binary and integration tests. `cli.rs` resolves startup options before Ratatui initializes the terminal. `app.rs` owns the private application state, picker state, and startup coordination. Its child modules extend `App` with focused implementations; the event loop remains the single owner of application-state mutation.
+`main.rs` declares binary modules, delegates startup to `app::start`. `lib.rs` exposes the analytics, statistics and writing-activity engines used by the binary and integration tests. `cli.rs` resolves startup options before Ratatui initializes the terminal. `app.rs` owns the private application state, picker state, and startup coordination. Its child modules extend `App` with focused implementations; the event loop remains the single owner of application-state mutation.
 
 | Application module | Responsibility |
 | --- | --- |
@@ -40,9 +40,8 @@ These modules share `App` privately rather than passing large collections of sta
 | `file_ops` | Filesystem operations |
 | `buffers`, `buffer_switcher` | Open-note lifecycle, active/alternate buffer and fuzzy buffer picker |
 | `session` | Session metadata schema, path resolution and persistence |
-| `statistics`, `statistics/transfer`, `statistics/zettlr` | Local statistics, snapshot exchange and legacy import |
+| `statistics` | Single-file daily maps, symlink-aware atomic writes and analytics adapter |
 | `writing_activity`, `analytics` | Edit tracking, pending deltas, summaries, streaks and goals |
-| `statistics_cli` | Standalone export/import/device ID/Zettlr migration commands |
 
 ## Knowledge graph
 
@@ -89,7 +88,7 @@ The vault, filename, wiki-link, snippet and citation pickers share query editing
 tracking is enabled. If the same path remains active
 after dispatch, it records the before/after difference. The tracker batches
 activity and flushes periodically and on exit. The dashboard reads a combined
-saved/pending snapshot via the shared GTK/WebKit launcher. Statistics state is installation-wide, not per workspace.
+saved/pending snapshot via the shared GTK/WebKit launcher. Statistics are installation-wide, not per workspace; the daily maps in `stats.json` are converted into the shared `Activity` model.
 See [Writing analytics](WRITING-ANALYTICS.md) for data semantics and limitations.
 
 ## Rendering and theme caches

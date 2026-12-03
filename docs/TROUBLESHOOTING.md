@@ -24,7 +24,7 @@ and [CLI](CLI.md).
 
 ## Graphical windows
 
-- Writing analytics (`F10`, `:analytics`, `:stats`) uses the same GTK/WebKit runtime as the knowledge graph. Missing GUI dependencies do not disable statistics tracking or CLI transfers.
+- Writing analytics (`F10`, `:analytics`, `:stats`) uses the same GTK/WebKit runtime as the knowledge graph. Missing GUI dependencies do not disable statistics tracking.
 
 - If `:graph` fails to open, install the optional system Python GI, GTK 3 and
   WebKitGTK 4.1 packages in [Knowledge graph](KNOWLEDGE-GRAPH.md), and use a
@@ -59,8 +59,9 @@ and [CLI](CLI.md).
 - For `Stats unsaved`, preserve the existing statistics files and check write
   permissions and available disk space. The tracker retries pending activity;
   a persistent failure can lose unflushed counts on exit.
-- Close Zettui before exporting statistics and use a new destination filename.
-  Do not share a live statistics file between devices. Back up original files
-  before imports; never change a source label just to bypass a merge conflict.
+- Close Zettui before transferring `stats.json`. Pull before writing, push after
+  closing, and use only one computer at a time. Check `zettui --stats-path` and
+  `readlink -f` if the dotfiles symlink is broken. Back up conflicting histories;
+  there is no automatic merge. Remove obsolete `[statistics.sync]` configuration.
 - Physical multi-computer exchange remains manually unverified. See
   [Writing Analytics](WRITING-ANALYTICS.md) for data semantics and recovery limits.

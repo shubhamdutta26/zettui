@@ -44,12 +44,14 @@ audit_binary() {
   mkdir -p "$home/config/zettui"
   cp "$example" "$home/config/zettui/config.toml"
   (
-    export HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state"
+    export HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" XDG_DATA_HOME="$home/data"
     cd "$home"
     [[ "$("$binary" --version)" == "zettui $version" ]]
     help="$("$binary" --help)"
     grep -Fq -- '--check-config' <<< "$help"
-    grep -Fq -- '--stats-import-zettlr' <<< "$help"
+    grep -Fq -- '--stats-path' <<< "$help"
+    [[ "$("$binary" --stats-path)" == "$XDG_DATA_HOME/zettui/stats.json" ]]
+    test ! -e "$XDG_DATA_HOME"
     "$binary" --check-config
     test ! -e "$XDG_STATE_HOME"
   )

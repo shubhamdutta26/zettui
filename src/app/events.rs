@@ -836,7 +836,7 @@ mod tests {
     #[test]
     fn daily_note_creation_and_navigation_do_not_inflate_writing_statistics() {
         let (dir, mut app) = fixture();
-        let state = dir.path().join("statistics.json");
+        let state = dir.path().join("stats.json");
         app.snippets_dir = app.root.join("unused-snippets");
         app.statistics = Some(zettui::writing_activity::Tracker::new(Some(state.clone())));
         for command in [
@@ -877,8 +877,6 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         app.statistics.as_mut().unwrap().flush().unwrap();
         let totals = zettui::statistics::Store::new(state)
-            .load()
-            .unwrap()
             .daily_totals()
             .unwrap();
         assert_eq!(totals.values().map(|a| a.words_added).sum::<u64>(), 2);
@@ -889,7 +887,7 @@ mod tests {
     #[test]
     fn statistics_track_edits_not_navigation_search_or_save() {
         let (dir, mut app) = fixture();
-        let state = dir.path().join("statistics.json");
+        let state = dir.path().join("stats.json");
         let note = dir.path().join("Empty.md");
         fs::write(&note, "").unwrap();
         app.statistics = Some(zettui::writing_activity::Tracker::new(Some(state.clone())));
@@ -912,8 +910,6 @@ mod tests {
         );
         app.statistics.as_mut().unwrap().flush().unwrap();
         let totals = zettui::statistics::Store::new(state)
-            .load()
-            .unwrap()
             .daily_totals()
             .unwrap();
         // Sum dates in case the test happens to cross local midnight.
@@ -990,7 +986,7 @@ mod tests {
     #[test]
     fn analytics_commands_preserve_buffer_and_do_not_count_as_edits() {
         let (dir, mut app) = fixture();
-        let state = dir.path().join("statistics.json");
+        let state = dir.path().join("stats.json");
         app.statistics = Some(zettui::writing_activity::Tracker::new(Some(state.clone())));
         press(&mut app, KeyCode::F(10));
         assert!(app.analytics_window.is_some());

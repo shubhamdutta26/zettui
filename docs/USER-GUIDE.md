@@ -153,16 +153,11 @@ insertions and undo/redo, rather than the saved length of your notes. Statistics
 are installation-wide; the dashboard includes pending activity and the editor
 flushes periodically and on graceful exit.
 
-Import historical Zettlr data (use a stable source label per independent history):
-
-```sh
-zettui --stats-import-zettlr "$HOME/.config/Zettlr/stats.json" desktop
-```
-
-For source builds use `cargo run --locked --` instead of `zettui`. Export/import
-snapshots to exchange history; never share the live state file. Real multi-computer
-exchange has not yet been tested by the maintainer. See [writing analytics](WRITING-ANALYTICS.md)
-for counting rules, storage, source labels, backups, transfer instructions and limitations.
+Writing history is one file at `~/.local/share/zettui/stats.json` (or the
+absolute XDG data location). Run `zettui --stats-path` to locate it. Copy a
+Zettlr JSON file to seed fresh history, or synchronize the same Zettui file via
+Git/Stow or Syncthing with one active computer at a time. Close Zettui before
+transfers. See [writing analytics](WRITING-ANALYTICS.md) for setup and limitations.
 
 ## Research toolkit
 

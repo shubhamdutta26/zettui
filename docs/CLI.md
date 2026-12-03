@@ -1,6 +1,6 @@
 # Command-line reference
 
-Commands below reflect `src/cli.rs` and `src/statistics_cli.rs` in v0.7.15. The displayed binary version
+Commands below reflect the current `src/cli.rs`. The displayed binary version
 is the version from `Cargo.toml`, not a separate feature version.
 
 ## Start Zettui
@@ -54,33 +54,12 @@ zettui "$HOME/Documents/Notes" --theme system
 zettui "$HOME/Documents/Notes" --bibliography "$HOME/Zotero/references.json"
 ```
 
-## Writing statistics (since v0.7.14)
+## Writing statistics
 
-These standalone commands must be the first argument and do not open the TUI
-or load the note configuration, except `--stats-sync`, which reads configuration. Extra arguments are rejected. For a relative
-snapshot filename beginning with `-`, use `./filename`.
+`zettui --stats-path` prints the absolute statistics location without opening
+the editor, loading configuration, or creating any files. It must be the only
+argument. No separate import/export/sync commands are needed. Close Zettui before
+copying the JSON file or pushing/pulling it through Git. See
+[Writing analytics](WRITING-ANALYTICS.md) for Git/Stow and Syncthing setup.
 
-| Command | Meaning |
-| --- | --- |
-| `zettui --stats-export FILE` | Export a snapshot to a new file; never overwrite an existing destination. |
-| `zettui --stats-import FILE` | Merge a Zettui snapshot into local statistics. |
-| `zettui --stats-import-zettlr FILE SOURCE` | Import legacy Zettlr history using a stable label for that independent source. |
-| `zettui --stats-device-id` | Print the local device identifier; may initialize missing statistics state. |
-| `zettui --stats-sync` | Merge and publish snapshots in the configured, enabled shared directory; no network operations. |
-
-```sh
-zettui --stats-export "$HOME/Downloads/writing-stats.json"
-zettui --stats-import "$HOME/Downloads/writing-stats.json"
-zettui --stats-import-zettlr "$HOME/.config/Zettlr/stats.json" desktop
-zettui --stats-device-id
-```
-
-Exit Zettui before exporting so pending activity can be flushed. Keep separate
-live statistics on each computer and transfer snapshots, not live state files.
-Reuse the same Zettlr source label for the same history; do not import both a
-combined history and its components. Physical multi-computer exchange has not
-been manually tested by the maintainer. See [Writing analytics](WRITING-ANALYTICS.md)
-for merge behavior, state paths, backup instructions and limitations.
-
-For a source checkout, replace `zettui` in these examples with `cargo run --locked --`.
 See also [Configuration](CONFIGURATION.md) and [Vim-style commands](VIM-COMMANDS.md).

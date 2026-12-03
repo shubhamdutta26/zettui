@@ -20,7 +20,6 @@ pub(crate) struct StartupOptions {
     pub(crate) snippets_dir: PathBuf,
     pub(crate) writing: focus::Writing,
     pub(crate) writing_goals: zettui::analytics::Goals,
-    pub(crate) statistics_sync: crate::config::StatisticsSyncSettings,
     pub(crate) daily_notes: crate::daily_notes::Settings,
     pub(crate) markdown_settings: markdown::MarkdownSettings,
     pub(crate) export_settings: crate::document_export::Settings,
@@ -42,6 +41,7 @@ enum Action {
     Help,
     Version,
     CheckConfig,
+    StatsPath,
 }
 
 fn invalid_input(message: impl Into<String>) -> io::Error {
@@ -69,6 +69,13 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> io::Result<Action> {
             return Err(invalid_input("--check-config does not accept arguments"));
         }
         return Ok(Action::CheckConfig);
+    }
+    if args.peek().is_some_and(|arg| arg == "--stats-path") {
+        let _ = args.next();
+        if args.next().is_some() {
+            return Err(invalid_input("--stats-path does not accept arguments"));
+        }
+        return Ok(Action::StatsPath);
     }
     let mut options = Overrides::default();
     let mut positional_only = false;
@@ -121,11 +128,7 @@ fn print_help() {
          zettui --help | -h\n\
          zettui --version | -V\n\
          zettui --check-config\n\
-         zettui --stats-export FILE\n\
-         zettui --stats-import FILE\n\
-         zettui --stats-import-zettlr FILE SOURCE\n\
-         zettui --stats-device-id\n\
-         zettui --stats-sync\n\n\
+         zettui --stats-path\n\n\
          Use -- before a dash-leading NOTES_DIR.\n\
          Themes: {} (aliases: catppuccin, paper)\n\
          Config: $XDG_CONFIG_HOME/zettui/config.toml or ~/.config/zettui/config.toml",
@@ -169,6 +172,12 @@ pub(crate) fn arguments() -> io::Result<StartupOptions> {
             println!("Configuration valid (defaults used if no file exists).");
             std::process::exit(0);
         }
+        Action::StatsPath => {
+            let path = zettui::statistics::data_path()
+                .ok_or_else(|| io::Error::other("No absolute XDG_DATA_HOME or HOME"))?;
+            println!("{}", path.display());
+            std::process::exit(0);
+        }
         Action::Start(options) => options,
     };
     let config = Config::load()?;
@@ -208,7 +217,6 @@ pub(crate) fn arguments() -> io::Result<StartupOptions> {
             leader: false,
         },
         writing_goals: config.writing_goals,
-        statistics_sync: config.statistics.sync,
         daily_notes: config.daily_notes,
         markdown_settings: config.markdown,
         export_settings: config.export,

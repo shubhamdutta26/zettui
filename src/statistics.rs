@@ -1,11 +1,5 @@
-//! Local, versioned writing statistics. No note content or paths are stored.
-//!
-//! Each installation owns monotonically increasing daily counters. Keeping
-//! installations separate allows snapshot imports to be idempotent.
-
-mod transfer;
-mod zettlr;
-pub use transfer::{MergeSummary, SyncSummary};
+//! Single-file daily writing statistics, compatible with Zettlr's daily maps.
+//! No device identifiers, note content or paths are stored.
 
 use chrono::NaiveDate;
 use rustix::fs::{FlockOperation, flock};
@@ -19,7 +13,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const VERSION: u32 = 1;
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Nonnegative edit counters, not the current length of a document.
@@ -79,97 +72,82 @@ impl Activity {
     }
 }
 
-/// A snapshot of the installation's local statistics state.
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// Zettlr's three maps plus optional Zettui deletion counters. Pomodoro values
+/// are preserved without interpretation; Zettui does not record pomodoros.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Statistics {
-    version: u32,
-    local_device_id: String,
-    devices: BTreeMap<String, BTreeMap<String, Activity>>,
+    word_count: BTreeMap<String, u64>,
+    char_count: BTreeMap<String, u64>,
+    #[serde(default)]
+    pomodoros: BTreeMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    words_deleted: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    characters_deleted: BTreeMap<String, u64>,
 }
 
 impl Statistics {
-    fn new() -> io::Result<Self> {
-        let mut bytes = [0u8; 16];
-        File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-        let id = format!("{:032x}", u128::from_be_bytes(bytes));
-        let devices = BTreeMap::from([(id.clone(), BTreeMap::new())]);
-        Ok(Self {
-            version: VERSION,
-            local_device_id: id,
-            devices,
-        })
-    }
-
-    /// Random, stable installation identifier (not a hostname or hardware ID).
-    pub fn local_device_id(&self) -> &str {
-        &self.local_device_id
-    }
-
-    /// Daily totals across all known installations, sorted by date.
+    /// Adapt the on-disk maps to the existing analytics activity model.
     pub fn daily_totals(&self) -> io::Result<BTreeMap<NaiveDate, Activity>> {
         let mut totals = BTreeMap::<NaiveDate, Activity>::new();
-        for days in self.devices.values() {
-            for (date, activity) in days {
-                let total = totals.entry(parse_date(date)?).or_default();
-                *total = total.checked_add(*activity)?;
-            }
+        for (date, &count) in &self.word_count {
+            totals.entry(parse_date(date)?).or_default().words_added = count;
+        }
+        for (date, &count) in &self.char_count {
+            totals
+                .entry(parse_date(date)?)
+                .or_default()
+                .characters_added = count;
+        }
+        for (date, &count) in &self.words_deleted {
+            totals.entry(parse_date(date)?).or_default().words_deleted = count;
+        }
+        for (date, &count) in &self.characters_deleted {
+            totals
+                .entry(parse_date(date)?)
+                .or_default()
+                .characters_deleted = count;
         }
         Ok(totals)
     }
 
     fn validate(&self) -> io::Result<()> {
-        if self.version != VERSION {
-            return Err(invalid("Unsupported writing statistics version"));
-        }
-        if !native_device_id(&self.local_device_id)
-            || !self.devices.contains_key(&self.local_device_id)
-        {
-            return Err(invalid("Missing local writing statistics device"));
-        }
-        for (id, days) in &self.devices {
-            let legacy = id.strip_prefix("zettlr:").is_some_and(zettlr::valid_source);
-            if !native_device_id(id) && !legacy {
-                return Err(invalid("Invalid writing statistics device ID"));
-            }
-            if legacy
-                && days
-                    .values()
-                    .any(|a| a.words_deleted != 0 || a.characters_deleted != 0)
-            {
-                return Err(invalid("Zettlr history cannot contain deletion counters"));
-            }
-            for date in days.keys() {
-                parse_date(date)?;
-            }
-        }
         self.daily_totals()?;
         Ok(())
     }
 
     fn record(&mut self, date: NaiveDate, activity: Activity) -> io::Result<()> {
-        let key = date.format("%Y-%m-%d").to_string();
-        parse_date(&key)?;
         if activity == Activity::default() {
             return Ok(());
         }
-        let days = self
-            .devices
-            .get_mut(&self.local_device_id)
-            .ok_or_else(|| invalid("Missing local writing statistics device"))?;
-        let total = days.entry(key).or_default();
-        *total = total.checked_add(activity)?;
+        let key = date.format("%Y-%m-%d").to_string();
+        parse_date(&key)?;
+        let add = |map: &mut BTreeMap<String, u64>, count: u64| -> io::Result<()> {
+            let total = map.entry(key.clone()).or_default();
+            *total = total
+                .checked_add(count)
+                .ok_or_else(|| invalid("Writing statistics counter overflow"))?;
+            Ok(())
+        };
+        add(&mut self.word_count, activity.words_added)?;
+        add(&mut self.char_count, activity.characters_added)?;
+        if activity.words_deleted > 0 {
+            add(&mut self.words_deleted, activity.words_deleted)?;
+        }
+        if activity.characters_deleted > 0 {
+            add(&mut self.characters_deleted, activity.characters_deleted)?;
+        }
         Ok(())
     }
 }
 
-/// Installation-wide state, separate from workspace sessions and configuration.
-/// Only absolute XDG paths are accepted, matching the session engine.
-pub fn state_path() -> Option<PathBuf> {
-    state_path_from(env::var_os("XDG_STATE_HOME"), env::var_os("HOME"))
+/// Shared, installation-wide data; workspace sessions remain in XDG state.
+pub fn data_path() -> Option<PathBuf> {
+    data_path_from(env::var_os("XDG_DATA_HOME"), env::var_os("HOME"))
 }
 
-fn state_path_from(
+fn data_path_from(
     xdg: Option<std::ffi::OsString>,
     home: Option<std::ffi::OsString>,
 ) -> Option<PathBuf> {
@@ -179,14 +157,13 @@ fn state_path_from(
         .or_else(|| {
             home.map(PathBuf::from)
                 .filter(|p| p.is_absolute())
-                .map(|p| p.join(".local/state"))
+                .map(|p| p.join(".local/share"))
         })?;
-    Some(base.join("zettui/statistics.json"))
+    Some(base.join("zettui/stats.json"))
 }
 
-/// Transactional access to a local statistics file. Each operation reloads
-/// under a separate advisory lock so simultaneous Zettui processes cannot
-/// overwrite each other's counters. Never remove the lock file while in use.
+/// Read-modify-write transactions with a separate advisory lock. Resolve Stow
+/// symlinks before locking and atomically replacing the target, never the link.
 #[derive(Debug)]
 pub struct Store {
     path: PathBuf,
@@ -197,22 +174,7 @@ impl Store {
         Self { path }
     }
 
-    /// Load existing data or initialize a new installation on first use.
-    /// Invalid files are errors, never silently reset or overwritten.
-    pub fn load(&self) -> io::Result<Statistics> {
-        let _lock = self.lock()?;
-        match self.read()? {
-            Some(stats) => Ok(stats),
-            None => {
-                let stats = Statistics::new()?;
-                self.save(&stats)?;
-                Ok(stats)
-            }
-        }
-    }
-
-    /// Read the current atomic snapshot without creating state or a lock file.
-    /// A concurrent first write may not yet be visible, which is safe for reports.
+    /// Read without creating a file or lock. Missing history is empty.
     pub fn daily_totals(&self) -> io::Result<BTreeMap<NaiveDate, Activity>> {
         match self.read()? {
             Some(stats) => stats.daily_totals(),
@@ -220,24 +182,20 @@ impl Store {
         }
     }
 
-    /// Persist an edit delta for the supplied local calendar date. The caller
-    /// decides what constitutes a writing edit (implemented in Phase 2).
     pub fn record(&self, date: NaiveDate, activity: Activity) -> io::Result<Statistics> {
         self.record_batch(&BTreeMap::from([(date, activity)]))
     }
 
-    /// Commit all pending dates in one transaction. On failure no date is
-    /// committed, so the caller can safely retry the entire batch.
+    /// All pending dates commit together, or none do. Invalid files and broken
+    /// symlinks are errors, never silently replaced by empty history.
     pub fn record_batch(&self, pending: &BTreeMap<NaiveDate, Activity>) -> io::Result<Statistics> {
-        let _lock = self.lock()?;
-        let mut stats = match self.read()? {
-            Some(stats) => stats,
-            None => Statistics::new()?,
-        };
+        let target = Self::new(self.write_target()?);
+        let _lock = target.lock()?;
+        let mut stats = target.read()?.unwrap_or_default();
         for (&date, &activity) in pending {
             stats.record(date, activity)?;
         }
-        self.save(&stats)?;
+        target.save(&stats)?;
         Ok(stats)
     }
 
@@ -248,8 +206,22 @@ impl Store {
             .unwrap_or(Path::new("."))
     }
 
+    fn write_target(&self) -> io::Result<PathBuf> {
+        match fs::symlink_metadata(&self.path) {
+            Ok(_) => fs::canonicalize(&self.path),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                fs::create_dir_all(self.parent())?;
+                let name = self
+                    .path
+                    .file_name()
+                    .ok_or_else(|| invalid("Missing statistics filename"))?;
+                Ok(fs::canonicalize(self.parent())?.join(name))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn lock(&self) -> io::Result<File> {
-        fs::create_dir_all(self.parent())?;
         let mut lock_path = self.path.as_os_str().to_os_string();
         lock_path.push(".lock");
         let file = OpenOptions::new()
@@ -265,7 +237,16 @@ impl Store {
     fn read(&self) -> io::Result<Option<Statistics>> {
         let file = match File::open(&self.path) {
             Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                // A dangling link is not a fresh installation.
+                match fs::symlink_metadata(&self.path) {
+                    Ok(_) => return Err(error),
+                    Err(metadata_error) if metadata_error.kind() == io::ErrorKind::NotFound => {
+                        return Ok(None);
+                    }
+                    Err(metadata_error) => return Err(metadata_error),
+                }
+            }
             Err(error) => return Err(error),
         };
         let mut bytes = Vec::new();
@@ -290,13 +271,6 @@ impl Store {
         temp.persist(&self.path).map_err(|error| error.error)?;
         Ok(())
     }
-}
-
-fn native_device_id(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -363,7 +337,7 @@ mod tests {
     #[test]
     fn batch_failure_does_not_commit_any_date() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let store = Store::new(path.clone());
         store
             .record(
@@ -381,145 +355,101 @@ mod tests {
     }
 
     #[test]
-    fn stable_device_identity_and_independent_installations() {
-        let dir = tempfile::tempdir().unwrap();
-        let first = Store::new(dir.path().join("first/statistics.json"));
-        let second = Store::new(dir.path().join("second/statistics.json"));
-        let initial = first.load().unwrap();
-        assert_eq!(initial.local_device_id().len(), 32);
-        assert!(initial.daily_totals().unwrap().is_empty());
-        assert_eq!(initial, first.load().unwrap());
-        assert_ne!(
-            initial.local_device_id(),
-            second.load().unwrap().local_device_id()
+    fn data_location_uses_absolute_xdg_data_or_home() {
+        assert_eq!(
+            data_path_from(Some("/data".into()), Some("/home/user".into())),
+            Some(PathBuf::from("/data/zettui/stats.json"))
         );
-    }
-
-    #[test]
-    fn cumulative_daily_activity_survives_reopen() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
-        let store = Store::new(path.clone());
-        store.record(day(25), activity(10)).unwrap();
-        store.record(day(25), activity(4)).unwrap();
-        store.record(day(26), activity(2)).unwrap();
-        store
-            .record(
-                day(25),
-                Activity {
-                    words_deleted: 3,
-                    characters_deleted: 15,
-                    ..Activity::default()
-                },
-            )
-            .unwrap();
-        let totals = Store::new(path).load().unwrap().daily_totals().unwrap();
-        assert_eq!(totals.len(), 2);
-        assert_eq!(totals[&day(25)].words_added, 14);
-        assert_eq!(totals[&day(25)].characters_added, 70);
-        assert_eq!(totals[&day(25)].words_deleted, 3);
-        assert_eq!(totals[&day(25)].characters_deleted, 15);
-        assert_eq!(totals[&day(26)], activity(2));
-    }
-
-    #[test]
-    fn zero_delta_creates_no_daily_record() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::new(dir.path().join("statistics.json"));
-        let stats = store.record(day(25), Activity::default()).unwrap();
-        assert!(stats.daily_totals().unwrap().is_empty());
-    }
-
-    #[test]
-    fn aggregates_devices_without_combining_their_storage() {
-        let mut stats = Statistics::new().unwrap();
-        stats.record(day(25), activity(10)).unwrap();
-        let other = Statistics::new().unwrap();
-        stats.devices.insert(
-            other.local_device_id,
-            BTreeMap::from([("2026-11-25".to_owned(), activity(3))]),
+        assert_eq!(
+            data_path_from(Some("relative".into()), Some("/home/user".into())),
+            Some(PathBuf::from("/home/user/.local/share/zettui/stats.json"))
         );
-        stats.validate().unwrap();
-        assert_eq!(stats.daily_totals().unwrap()[&day(25)], activity(13));
-        assert_eq!(stats.devices.len(), 2);
+        assert_eq!(data_path_from(None, None), None);
     }
 
     #[test]
-    fn invalid_files_are_never_replaced() {
+    fn malformed_and_legacy_device_files_are_not_overwritten() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("stats.json");
         let store = Store::new(path.clone());
-        let stats = store.load().unwrap();
-        let mut unsupported = serde_json::to_value(&stats).unwrap();
-        unsupported["version"] = 999.into();
-        let mut invalid_date = serde_json::to_value(&stats).unwrap();
-        invalid_date["devices"][stats.local_device_id()] =
-            serde_json::json!({"2026-02-30": activity(1)});
-        let mut missing_device = serde_json::to_value(&stats).unwrap();
-        missing_device["devices"] = serde_json::json!({});
-        for bytes in [
-            b"not JSON".to_vec(),
-            serde_json::to_vec(&unsupported).unwrap(),
-            serde_json::to_vec(&invalid_date).unwrap(),
-            serde_json::to_vec(&missing_device).unwrap(),
+        for input in [
+            "invalid JSON",
+            r#"{"version":1,"devices":{}}"#,
+            r#"{"wordCount":{"2026-02-30":1},"charCount":{},"pomodoros":{}}"#,
+            r#"{"wordCount":{"2026-11-25":-1},"charCount":{},"pomodoros":{}}"#,
         ] {
-            fs::write(&path, &bytes).unwrap();
-            assert!(store.load().is_err());
+            fs::write(&path, input).unwrap();
+            assert!(store.daily_totals().is_err());
             assert!(store.record(day(25), activity(1)).is_err());
-            assert_eq!(fs::read(&path).unwrap(), bytes);
+            assert_eq!(fs::read_to_string(&path).unwrap(), input);
         }
     }
 
     #[test]
-    fn overflow_leaves_previous_snapshot_unchanged() {
+    fn concurrent_local_transactions_accumulate() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
-        let store = Store::new(path.clone());
-        store
-            .record(
-                day(25),
-                Activity {
-                    words_added: u64::MAX,
-                    ..Activity::default()
-                },
-            )
-            .unwrap();
-        let before = fs::read(&path).unwrap();
-        assert!(store.record(day(25), activity(1)).is_err());
-        assert_eq!(fs::read(&path).unwrap(), before);
-    }
-
-    #[test]
-    fn concurrent_writers_do_not_lose_updates() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("statistics.json");
+        let path = dir.path().join("nested/stats.json");
         std::thread::scope(|scope| {
             for _ in 0..4 {
-                let store = Store::new(path.clone());
+                let path = path.clone();
                 scope.spawn(move || {
+                    let store = Store::new(path);
                     for _ in 0..10 {
                         store.record(day(25), activity(1)).unwrap();
                     }
                 });
             }
         });
-        let stats = Store::new(path).load().unwrap();
-        assert_eq!(stats.daily_totals().unwrap()[&day(25)], activity(40));
-        assert_eq!(stats.devices.len(), 1);
+        assert_eq!(
+            Store::new(path).daily_totals().unwrap()[&day(25)],
+            activity(40)
+        );
     }
 
+    #[cfg(unix)]
     #[test]
-    fn xdg_path_precedes_home_and_relative_paths_are_ignored() {
-        assert_eq!(
-            state_path_from(Some("/state".into()), Some("/home/user".into())),
-            Some(PathBuf::from("/state/zettui/statistics.json"))
+    fn atomic_writes_follow_relative_file_and_directory_symlinks() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("dotfiles");
+        fs::create_dir(&real).unwrap();
+        let target = real.join("stats.json");
+        fs::write(&target, r#"{"wordCount":{},"charCount":{},"pomodoros":{}}"#).unwrap();
+        let link = dir.path().join("stats.json");
+        symlink("dotfiles/stats.json", &link).unwrap();
+        let folded = dir.path().join("folded");
+        symlink("dotfiles", &folded).unwrap();
+        Store::new(link.clone())
+            .record(day(25), activity(2))
+            .unwrap();
+        Store::new(folded.join("stats.json"))
+            .record(day(25), activity(3))
+            .unwrap();
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(
+            fs::symlink_metadata(&folded)
+                .unwrap()
+                .file_type()
+                .is_symlink()
         );
         assert_eq!(
-            state_path_from(Some("relative".into()), Some("/home/user".into())),
-            Some(PathBuf::from(
-                "/home/user/.local/state/zettui/statistics.json"
-            ))
+            Store::new(target.clone()).daily_totals().unwrap()[&day(25)],
+            activity(5)
         );
-        assert_eq!(state_path_from(None, None), None);
+        assert!(real.join("stats.json.lock").exists());
+        assert!(!dir.path().join("stats.json.lock").exists());
+        fs::remove_file(target).unwrap();
+        assert!(
+            Store::new(link.clone())
+                .record(day(25), activity(1))
+                .is_err()
+        );
+        assert!(Store::new(link.clone()).daily_totals().is_err());
+        assert!(fs::symlink_metadata(link).unwrap().file_type().is_symlink());
     }
 }

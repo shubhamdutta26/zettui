@@ -43,6 +43,8 @@ fn goal(g: Option<GoalProgress>) -> Value {
     })
 }
 
+// The tracker normalizes stats.json maps to Activity; the browser payload
+// remains independent of the disk format and includes unflushed edits.
 fn snapshot(app: &App, date: NaiveDate) -> Value {
     let mut data = json!({"today": date.to_string(), "theme": palette(app)});
     let Some(tracker) = &app.statistics else {
@@ -237,7 +239,7 @@ mod tests {
             AutoThemes::default(),
         )
         .unwrap();
-        let state = dir.path().join("statistics.json");
+        let state = dir.path().join("stats.json");
         let mut tracker = zettui::writing_activity::Tracker::new(Some(state.clone()));
         let day = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
         tracker.record_edit(day, "", "hello world").unwrap();
@@ -252,6 +254,36 @@ mod tests {
         assert!(!state.exists());
         std::fs::write(state, "invalid").unwrap();
         assert!(snapshot(&app, day)["error"].is_string());
+    }
+
+    #[test]
+    fn dashboard_reads_zettlr_maps_and_persisted_deletions() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new(
+            dir.path().to_path_buf(),
+            None,
+            ThemeChoice::Dark,
+            ColorOverrides::default(),
+            Appearance::Dark,
+            AutoThemes::default(),
+        )
+        .unwrap();
+        let path = dir.path().join("stats.json");
+        std::fs::write(
+            &path,
+            r#"{"wordCount":{"2026-11-29":12},"charCount":{"2026-11-29":60},"pomodoros":{}}"#,
+        )
+        .unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        let mut tracker = zettui::writing_activity::Tracker::new(Some(path.clone()));
+        tracker.record_edit(day, "hello world", "hello").unwrap();
+        tracker.flush().unwrap();
+        app.statistics = Some(zettui::writing_activity::Tracker::new(Some(path)));
+        let data = snapshot(&app, day);
+        assert_eq!(data["periods"][0]["totals"]["words_added"], 12);
+        assert_eq!(data["daily"]["2026-11-29"]["words_deleted"], 1);
+        assert_eq!(data["daily"]["2026-11-29"]["characters_deleted"], 6);
+        assert_eq!(data["streaks"]["current"], 1);
     }
 
     #[test]

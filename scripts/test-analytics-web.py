@@ -20,6 +20,13 @@ with sync_playwright() as pw:
  page.keyboard.press('Home');assert page.get_by_text('Selected day · 2026-11-29').count()==1
  page.keyboard.press('Control+g');page.keyboard.press('r');page.keyboard.press('F10');assert page.evaluate('actions')==['THEME','REFRESH','CLOSE']
  page.evaluate("window.updateAnalytics({theme:{...data.theme,name:'Light',bg:'#ffffff',panel:'#eeeeee',text:'#222222'}})");assert 'Light' in page.locator('#subtitle').inner_text();assert page.locator('.heat button').count()==365
+ page.keyboard.press('1')
+ assert page.locator('tbody tr').first.locator('td').all_inner_texts()[:5]==['Today','123','2','700','10']
+ page.evaluate("""window.updateAnalytics({...data,daily:{'2026-11-29':{words_added:130,words_deleted:3,characters_added:740,characters_deleted:15}},periods:data.periods.map(p=>({...p,totals:{words_added:130,words_deleted:3,characters_added:740,characters_deleted:15},average:130})),goals:[{written:130,target:500,remaining:370,percent:26},null]})""")
+ assert page.locator('tbody tr').first.locator('td').all_inner_texts()[:5]==['Today','130','3','740','15']
+ assert page.get_by_text('130 / 500 words · 26%',exact=True).count()==1
+ page.keyboard.press('2')
+ assert page.locator('.calendar .day[aria-label="2026-11-29, 130 words added"]').count()==1
  page.keyboard.press('1');page.evaluate("window.updateAnalytics({...data,error:'corrupt state'})");assert page.get_by_text('corrupt state').count()==1
  assert not errors,errors
  b.close()

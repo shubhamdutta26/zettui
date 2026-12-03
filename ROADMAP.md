@@ -35,6 +35,7 @@ Versions identify development milestones; not all have a separate published rele
 | 0.8.3 | Interactive Knowledge Graph: global/local views, folder/tag filters, note navigation, Elastic animation, large-graph rendering and layout caching |
 | 0.8.4 | Graphical Writing Analytics & Editor Enhancements: GTK/WebKit dashboard, mouse cursor positioning, auto-pairing, directory previews, heading and block links |
 | 0.8.5 | Editor & Navigation Refinements: compact Markdown concealment, YAML titles, directory persistence and shared-directory statistics sync |
+| 0.8.6 | Daily Notes: configurable date paths and templates, stable IDs, date navigation, interactive calendar and integration |
 
 Historical release validation is tracked in the [v0.7.15](docs/RELEASE-CHECKLIST-0.7.15.md) and [v0.8.0](docs/RELEASE-CHECKLIST-0.8.0.md) checklists. COSMIC and physical multi-computer statistics exchange remain manually unverified.
 
@@ -42,9 +43,9 @@ Historical release validation is tracked in the [v0.7.15](docs/RELEASE-CHECKLIST
 
 | Version | Features |
 | --- | --- |
-| 0.8.6 | Daily Notes: configurable date paths and templates, stable IDs, date navigation, interactive calendar and integration |
+| 0.8.7 | Single-file writing statistics, Zettlr-style JSON, Git/Stow handoff and analytics regression coverage |
 
-See [release checklist](docs/RELEASE-CHECKLIST-0.8.6.md) before tagging.
+See [release checklist](docs/RELEASE-CHECKLIST-0.8.7.md) before tagging.
 
 ## Planned
 

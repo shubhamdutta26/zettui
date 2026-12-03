@@ -81,10 +81,6 @@ All keys are optional. Restart Zettui after changing the file. Session commands 
 | `session` | `restore_layout` | `true`; restore saved pane, tab and hidden-folder preferences |
 | `writing_goals` | `daily_words` | `0` (disabled); positive gross word-addition target per local day |
 | `writing_goals` | `weekly_words` | `0` (disabled); positive gross word-addition target per Monday-start week |
-| `statistics.sync` | `enabled` | `false`; opt-in shared-directory sync |
-| `statistics.sync` | `directory` | Required when enabled; existing folder, normal path expansion |
-| `statistics.sync` | `import_on_startup` | `true`; import peer snapshots when enabled |
-| `statistics.sync` | `export_on_exit` | `true`; merge and publish on clean exit when enabled |
 | `editor` | `line_numbers` | `true` |
 | `editor` | `word_wrap` | `true`; visual wrapping |
 | `markdown` | `syntax_highlighting` | `true`; master switch for editor and preview |
@@ -231,26 +227,11 @@ weekly_words = 5000
 Both targets default to `0` (disabled) and are independently configurable.
 They measure gross word additions per local calendar day or Monday-start week;
 deletions do not reduce progress. Restart Zettui after changing the configuration.
-Statistics live in `$XDG_STATE_HOME/zettui/statistics.json` (default
-`~/.local/state/zettui/statistics.json`), separate from configuration and note
-workspaces. Keep one independent state per installation; exchange exported
-snapshots instead of synchronizing the live file. See [writing analytics](WRITING-ANALYTICS.md).
-
-### `[statistics.sync]` (optional)
-
-```toml
-[statistics.sync]
-enabled = true
-directory = "~/.local/share/zettui-sync"
-import_on_startup = true
-export_on_exit = true
-```
-
-Create the directory before enabling sync. Relative paths are resolved against
-the configuration file's directory. Startup imports only; clean exit merges
-again before publishing. Both automatic actions can be disabled independently;
-`--stats-sync` and `:stats-sync` explicitly merge and publish when enabled.
-No Git or network commands are executed. See [shared-directory sync](WRITING-ANALYTICS.md#shared-directory-sync).
+Statistics live in `$XDG_DATA_HOME/zettui/stats.json` (default
+`~/.local/share/zettui/stats.json`). There is no statistics sync configuration;
+remove the previous `[statistics.sync]` section when upgrading. Use Git/Stow or
+another file transfer with one active computer at a time. See
+[writing analytics](WRITING-ANALYTICS.md).
 
 ### `[export]` (Research Toolkit)
 
